@@ -1,0 +1,38 @@
+# Byte-compiled / cache
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Environments
+.venv/
+venv/
+.conda/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Dataset (never commit MVTec AD itself — license restricted, ~5GB+)
+data/mvtec_ad/
+data/*.tar.xz
+data/*.zip
+
+# Model artifacts / large binaries
+*.pt
+*.pth
+*.ckpt
+results/metrics/*.json
+results/metrics/*.csv
+results/figures/**/*.png
+results/cluster_reports/**/*.png
+!results/metrics/.gitkeep
+!results/figures/.gitkeep
+!results/cluster_reports/.gitkeep
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/

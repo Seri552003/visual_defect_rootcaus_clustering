@@ -1,0 +1,41 @@
+# Core deep learning
+torch==2.3.1
+torchvision==0.18.1
+
+# Anomaly detection
+anomalib==1.1.1
+
+# Clustering & metrics
+scikit-learn==1.5.1
+hdbscan==0.8.38.post1
+umap-learn==0.5.6
+
+# Image I/O / preprocessing
+opencv-python==4.10.0.84
+Pillow==10.4.0
+
+# Data handling
+numpy==1.26.4
+pandas==2.2.2
+
+# Visualization
+matplotlib==3.9.1
+seaborn==0.13.2
+
+# Notebooks
+jupyterlab==4.2.4
+ipykernel==6.29.5
+
+# Optional interactive demo
+streamlit==1.37.0
+
+# Config
+PyYAML==6.0.2
+
+# Testing / dev
+pytest==8.3.2
+black==24.8.0
+flake8==7.1.1
+
+# Progress bars / utils
+tqdm==4.66.5
