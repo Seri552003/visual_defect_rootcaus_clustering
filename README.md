@@ -206,6 +206,8 @@ visual-defect-rootcause-clustering/
 ├── src/
 │   ├── data/
 │   │   ├── download_mvtec.py            # fetch + extract + validate dataset layout
+│   │   ├── mvtec_index.py               # image index + ground-truth subtype labels
+│   │   ├── eda.py                       # Week 1 EDA tables + figures
 │   │   └── dataset.py                   # PyTorch Dataset / anomalib datamodule wrappers
 │   ├── models/
 │   │   ├── anomaly_detector.py          # PatchCore/PaDiM wrapper over anomalib
@@ -267,12 +269,21 @@ use only** and is not redistributed in this repository. See
 expected folder layout, then run:
 
 ```bash
-python src/data/download_mvtec.py --categories screw metal_nut bottle carpet tile --dest data/mvtec_ad
+# From the full release archive (or several per-category archives)
+python -m src.data.download_mvtec --archive /path/to/mvtec_anomaly_detection.tar.xz \
+    --categories screw metal_nut bottle carpet tile --dest data/mvtec_ad
+
+# Re-check an existing download against the official per-folder image counts
+python -m src.data.download_mvtec --validate-only --strict
 ```
 
 ## Usage
 
 ```bash
+# 0. EDA — tables to results/metrics/eda_*, figures to results/figures/eda/
+python -m src.data.eda --root data/mvtec_ad --out results
+#    (or open notebooks/01_eda.ipynb)
+
 # 1. Layer 1 — baseline anomaly detection, all in-distribution categories
 bash scripts/run_baseline.sh
 
@@ -329,16 +340,30 @@ Each script writes metrics to `results/metrics/` and figures to
 
 Built over 8 weeks:
 
-| Week | Focus |
-|------|-------|
-| 1 | Repo scaffolding, dataset access, EDA |
-| 2 | Data/config pipeline, method selection (PatchCore vs. PaDiM) |
-| 3 | Layer 1 baseline, first 3 categories |
-| 4 | Layer 1 completion (5 categories) + pixel-AUROC + debugging buffer |
-| 5 | Layer 2 — root-cause clustering |
-| 6 | Cluster validation against ground-truth defect labels |
-| 7 | Layer 3 — cross-category transfer + threshold analysis |
-| 8 | Visualizations, write-up, README, polish, buffer |
+| Week | Focus | Status |
+|------|-------|--------|
+| 1 | Repo scaffolding, dataset access, EDA | ✅ done |
+| 2 | Data/config pipeline, method selection (PatchCore vs. PaDiM) | ⏳ |
+| 3 | Layer 1 baseline, first 3 categories | ⏳ |
+| 4 | Layer 1 completion (5 categories) + pixel-AUROC + debugging buffer | ⏳ |
+| 5 | Layer 2 — root-cause clustering | ⏳ |
+| 6 | Cluster validation against ground-truth defect labels | ⏳ |
+| 7 | Layer 3 — cross-category transfer + threshold analysis | ⏳ |
+| 8 | Visualizations, write-up, README, polish, buffer | ⏳ |
+
+**Week 1 deliverables:**
+- `src/data/mvtec_index.py`: torch-free index of every image (split, binary label, defect
+  subtype, mask path), plus the official per-folder image counts used to verify downloads.
+  It is the single source of ground-truth subtype labels for Layer 2 validation.
+- `src/data/download_mvtec.py`: extraction that refuses path-traversal and symlink members,
+  works with the full archive or per-category archives, and has a `--validate-only` mode that
+  checks the train split is clean, every defect has a mask, and image counts match the release.
+- `src/data/eda.py` + `notebooks/01_eda.ipynb`: split and subtype counts, subtype imbalance,
+  resolution and colour mode, per-channel intensity stats vs. ImageNet, defect-mask area and
+  blob counts, plus per-subtype sample grids with mask overlays.
+- `tests/test_dataset.py`: 17 unit tests on a synthetic MVTec-shaped fixture (no dataset needed).
+- `.github/workflows/ci.yml`: flake8, black --check and pytest on a lightweight
+  dependency set (`requirements-ci.txt`).
 
 ## Future work
 

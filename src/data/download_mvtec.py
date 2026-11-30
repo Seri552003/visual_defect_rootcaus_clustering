@@ -1,27 +1,40 @@
 """
 download_mvtec.py
 
-Helper for fetching and laying out MVTec AD categories locally.
+Helper for fetching, laying out and validating MVTec AD categories locally.
 
 MVTec AD requires free registration and license acceptance before download
 (https://www.mvtec.com/company/research/datasets/mvtec-ad), so this script
-does NOT scrape or bypass that — it expects either:
+does NOT scrape or bypass that. It expects one of:
 
-  (a) a direct download URL you obtained after logging in, or
-  (b) a path to an archive you already downloaded manually,
+  (a) a direct download URL you obtained after logging in,
+  (b) one or more archives you already downloaded manually (either the full
+      `mvtec_anomaly_detection.tar.xz` or per-category archives such as
+      `screw.tar.xz`), or
+  (c) `--validate-only`, to check an existing `data/mvtec_ad/` folder,
 
-and handles extraction + folder validation from there, for one or more
-categories.
+and handles extraction + validation from there.
+
+Validation checks, per category:
+  * `train/`, `test/` and `ground_truth/` exist,
+  * the train split contains only `good/` images,
+  * every defective test image has a ground-truth mask,
+  * per-folder image counts match the official release.
 
 Usage:
-    # From an already-downloaded local archive covering all categories:
-    python download_mvtec.py --archive /path/to/mvtec_anomaly_detection.tar.xz \
+    python -m src.data.download_mvtec --archive /path/to/mvtec_anomaly_detection.tar.xz \
         --categories screw metal_nut bottle carpet tile --dest data/mvtec_ad
 
-    # From a direct URL (obtained after logging into your MVTec account):
-    python download_mvtec.py --url "https://.../mvtec_anomaly_detection.tar.xz" \
-        --categories screw metal_nut bottle carpet tile --dest data/mvtec_ad
+    python -m src.data.download_mvtec --archive screw.tar.xz tile.tar.xz \
+        --categories screw tile
+
+    python -m src.data.download_mvtec --url "https://.../mvtec_anomaly_detection.tar.xz" \
+        --categories screw metal_nut bottle carpet tile
+
+    python -m src.data.download_mvtec --validate-only --dest data/mvtec_ad
 """
+
+from __future__ import annotations
 
 import argparse
 import shutil
@@ -30,19 +43,39 @@ import tarfile
 from pathlib import Path
 from urllib.request import urlretrieve
 
+if __package__ in (None, ""):  # allow `python src/data/download_mvtec.py`
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from src.data.mvtec_index import (  # noqa: E402
+    CATEGORIES,
+    build_category_index,
+    missing_masks,
+    validate_against_reference,
+)
+
 EXPECTED_SUBDIRS = ("train", "test", "ground_truth")
 
 
-def parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Fetch and lay out MVTec AD categories.")
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Fetch, lay out and validate MVTec AD.")
     source = parser.add_mutually_exclusive_group(required=True)
     source.add_argument("--url", type=str, help="Direct download URL for the MVTec AD archive.")
-    source.add_argument("--archive", type=Path, help="Path to an already-downloaded archive.")
+    source.add_argument(
+        "--archive",
+        type=Path,
+        nargs="+",
+        help="One or more already-downloaded archives (full release or per-category).",
+    )
+    source.add_argument(
+        "--validate-only",
+        action="store_true",
+        help="Skip download/extraction and only validate the existing --dest folder.",
+    )
     parser.add_argument(
         "--categories",
         nargs="+",
-        required=True,
-        help="Category names to keep, e.g. screw metal_nut bottle carpet tile",
+        default=list(CATEGORIES),
+        help="Category names to keep/validate (default: the five project categories).",
     )
     parser.add_argument(
         "--dest",
@@ -53,9 +86,14 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--keep-archive",
         action="store_true",
-        help="Keep the downloaded/extracted archive after processing (default: delete).",
+        help="Keep a URL-downloaded archive after processing (default: delete).",
     )
-    return parser.parse_args()
+    parser.add_argument(
+        "--strict",
+        action="store_true",
+        help="Treat image-count mismatches vs. the official release as errors.",
+    )
+    return parser.parse_args(argv)
 
 
 def download(url: str, dest_path: Path) -> Path:
@@ -66,15 +104,42 @@ def download(url: str, dest_path: Path) -> Path:
     return dest_path
 
 
-def extract(archive_path: Path, extract_to: Path) -> Path:
+def _is_within(base: Path, target: Path) -> bool:
+    try:
+        target.resolve().relative_to(base.resolve())
+        return True
+    except ValueError:
+        return False
+
+
+def safe_extract(archive_path: Path, extract_to: Path) -> Path:
+    """Extract a tar archive, refusing members that escape `extract_to` or are links."""
     print(f"Extracting {archive_path} -> {extract_to} ...")
     extract_to.mkdir(parents=True, exist_ok=True)
     with tarfile.open(archive_path) as tar:
-        tar.extractall(path=extract_to)
+        members = tar.getmembers()
+        for m in members:
+            if m.issym() or m.islnk() or m.isdev():
+                raise ValueError(f"Refusing to extract link/device member: {m.name}")
+            if not _is_within(extract_to, extract_to / m.name):
+                raise ValueError(f"Refusing to extract member outside target dir: {m.name}")
+        if hasattr(tarfile, "data_filter"):
+            tar.extractall(path=extract_to, members=members, filter="data")
+        else:  # pragma: no cover - Python < 3.10.12
+            tar.extractall(path=extract_to, members=members)
     return extract_to
 
 
-def validate_category(category_dir: Path) -> bool:
+def find_category_dir(extract_root: Path, category: str) -> Path | None:
+    """Locate `<category>/` anywhere in the extracted tree (archives differ in nesting)."""
+    for candidate in sorted(extract_root.rglob(category)):
+        if candidate.is_dir() and (candidate / "train").is_dir():
+            return candidate
+    return None
+
+
+def validate_category(category_dir: Path, strict: bool = False) -> bool:
+    """Print a validation report for one category and return whether it passed."""
     if not category_dir.is_dir():
         print(f"  [MISSING] {category_dir}")
         return False
@@ -82,48 +147,79 @@ def validate_category(category_dir: Path) -> bool:
     if missing:
         print(f"  [INCOMPLETE] {category_dir} missing subdirs: {missing}")
         return False
-    n_train_good = len(list((category_dir / "train" / "good").glob("*.png")))
-    n_test = sum(1 for _ in (category_dir / "test").rglob("*.png"))
-    print(f"  [OK] {category_dir.name}: {n_train_good} train/good images, {n_test} test images")
-    return True
+
+    try:
+        index = build_category_index(category_dir.parent, category_dir.name)
+    except ValueError as err:
+        print(f"  [INVALID] {category_dir.name}: {err}")
+        return False
+
+    ok = True
+    no_mask = missing_masks(index)
+    if len(no_mask):
+        print(f"  [MASKS] {category_dir.name}: {len(no_mask)} defective images lack a mask")
+        ok = False
+
+    mismatches = validate_against_reference(index)
+    for mm in mismatches:
+        print(
+            f"  [COUNT] {mm.category}/{mm.group}: expected {mm.expected}, found {mm.found}"
+            + ("" if strict else " (warning)")
+        )
+    if strict and mismatches:
+        ok = False
+
+    n_train = int((index["split"] == "train").sum())
+    n_test = int((index["split"] == "test").sum())
+    n_types = index.loc[index["label"] == 1, "defect_type"].nunique()
+    status = "OK" if ok else "FAIL"
+    print(
+        f"  [{status}] {category_dir.name}: {n_train} train/good, {n_test} test, "
+        f"{n_types} defect subtypes"
+    )
+    return ok
 
 
-def main() -> None:
-    args = parse_args()
+def main(argv: list[str] | None = None) -> None:
+    args = parse_args(argv)
     args.dest.mkdir(parents=True, exist_ok=True)
 
-    if args.url:
-        archive_path = download(args.url, Path("data/_downloads/mvtec_ad.tar.xz"))
-    else:
-        archive_path = args.archive
-        if not archive_path.exists():
-            sys.exit(f"Archive not found: {archive_path}")
+    if not args.validate_only:
+        if args.url:
+            archives = [download(args.url, Path("data/_downloads/mvtec_ad.tar.xz"))]
+        else:
+            archives = list(args.archive)
+            for a in archives:
+                if not a.exists():
+                    sys.exit(f"Archive not found: {a}")
 
-    extract_root = Path("data/_extract_tmp")
-    extract(archive_path, extract_root)
+        extract_root = args.dest.parent / "_extract_tmp"
+        try:
+            for a in archives:
+                safe_extract(a, extract_root)
 
-    print("Selecting requested categories:")
+            print("Selecting requested categories:")
+            for category in args.categories:
+                src = find_category_dir(extract_root, category)
+                if src is None:
+                    print(f"  [MISSING IN ARCHIVE] {category}")
+                    continue
+                dst = args.dest / category
+                if dst.exists():
+                    shutil.rmtree(dst)
+                shutil.move(str(src), str(dst))
+        finally:
+            shutil.rmtree(extract_root, ignore_errors=True)
+            if args.url and not args.keep_archive:
+                archives[0].unlink(missing_ok=True)
+
+    print(f"Validating {args.dest}:")
     all_ok = True
     for category in args.categories:
-        src = extract_root / category
-        dst = args.dest / category
-        if not src.exists():
-            print(f"  [MISSING IN ARCHIVE] {category}")
-            all_ok = False
-            continue
-        if dst.exists():
-            shutil.rmtree(dst)
-        shutil.move(str(src), str(dst))
-        all_ok &= validate_category(dst)
-
-    if not args.keep_archive:
-        shutil.rmtree(extract_root, ignore_errors=True)
-        if args.url:
-            archive_path.unlink(missing_ok=True)
+        all_ok &= validate_category(args.dest / category, strict=args.strict)
 
     if not all_ok:
         sys.exit("\nOne or more categories failed validation — see log above.")
-
     print(f"\nDone. Dataset ready at: {args.dest.resolve()}")
 
 
