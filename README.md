@@ -5,7 +5,7 @@ One-class visual anomaly detection on manufacturing imagery, extended beyond
 groups detected defects into failure-mode clusters and validates those
 clusters against ground-truth defect-type labels — plus a **cross-category
 transfer** experiment testing whether that clustering step generalizes to a
-product category the model has never seen.
+product category the pipeline was never tuned on.
 
 > Built on the [MVTec AD](https://www.mvtec.com/company/research/datasets/mvtec-ad)
 > dataset. This is not a "run PatchCore, report AUROC" notebook — the point of
@@ -36,9 +36,9 @@ product category the model has never seen.
 ## Why this project exists
 
 MVTec AD is one of the most heavily benchmarked anomaly-detection datasets in
-computer vision — published methods already sit near 97–98% AU-PRO, so a
-plain PatchCore/PaDiM run with an AUROC headline number is not a
-differentiator on its own.
+computer vision — published methods already sit near 97–99% image AUROC, so a
+plain PatchCore run with an AUROC headline number is not a differentiator on
+its own.
 
 What a QC engineer actually needs from a deployed system is not just a
 defect/no-defect flag. They need:
@@ -54,212 +54,190 @@ This project builds all three on top of a standard one-class anomaly detector.
 
 ## What it does — three layers
 
-### Layer 1 — One-class anomaly detection (baseline)
-Feature-based anomaly detection (PatchCore, with PaDiM as a secondary
-comparison) trained **only on defect-free images**, per category, using a
-frozen pretrained WideResNet-50 backbone via [`anomalib`](https://github.com/openvinotoolkit/anomalib).
-No custom training loop is required — PatchCore builds a coreset memory bank
-of normal-image patch embeddings and scores test images by nearest-neighbor
-distance in that space.
+### Layer 1 — One-class anomaly detection
+**PatchCore** (Roth et al., CVPR 2022), implemented directly in PyTorch in
+[`src/models/anomaly_detector.py`](src/models/anomaly_detector.py), on a frozen
+ImageNet-pretrained **WideResNet-50-2**:
 
-Evaluated on 5 MVTec AD categories spanning both object types (`screw`,
-`metal_nut`, `bottle`) and texture types (`carpet`, `tile`), since object and
-texture categories fail in structurally different ways.
+- locally aware patch features from `layer2` + `layer3` (3×3 neighbourhood
+  averaging, `layer3` upsampled to `layer2` resolution, pooled to 1024-d),
+- a **greedy k-center coreset** (10%) of defect-free patches as the memory bank,
+  selected on a random 128-d projection,
+- patch score = distance to nearest memory-bank patch; image score = max patch
+  score with the paper's neighbourhood reweighting; anomaly map = upsampled,
+  Gaussian-smoothed (σ = 4) patch scores.
+
+**PaDiM** (Defard et al., 2021) is implemented alongside as a comparison.
+No weights are trained; the detector is fitted only on `train/good` images.
+
+Evaluated on 5 MVTec AD categories spanning object types (`screw`,
+`metal_nut`, `bottle`) and texture types (`carpet`, `tile`), with image AUROC,
+pixel AUROC and AUPRO, each compared per category with the published PatchCore
+numbers.
 
 ### Layer 2 — Root-cause clustering (the differentiator)
-Embeddings from images the detector correctly flags as defective are
-clustered (KMeans, with HDBSCAN as a density-based comparison) into
-failure-mode groups. Critically, this clustering is **validated against
-MVTec AD's own ground-truth defect-subtype labels** (e.g. `scratch`, `crack`,
-`contamination`, `bent`, `hole` — MVTec ships per-image defect-type
-annotations, not just binary defective/normal labels).
+For every defect the detector actually catches, an embedding is pooled from the
+same patch-feature space, focusing on the anomalous region (four modes are
+compared: `global`, `anomaly_weighted`, `topk_patches`, `residual_topk`). These
+are L2-normalised, PCA-reduced and clustered with **KMeans** (number of clusters
+either set to the true subtype count, or chosen label-free by silhouette score)
+and **HDBSCAN**.
 
-This turns "does the clustering look reasonable" into a measurable claim:
-**does unsupervised clustering of anomaly embeddings recover the known
-failure-mode taxonomy, and how well** — reported via Adjusted Rand Index (ARI)
-and cluster purity against the labeled subtypes.
+The clustering is then **validated against MVTec AD's ground-truth
+defect-subtype labels** (`scratch_head`, `thread_top`, `bent`, `crack`,
+`contamination`, …) with **Adjusted Rand Index**, NMI, **cluster purity** and
+Hungarian-matched accuracy — turning "the clusters look reasonable" into a
+measurable claim.
 
 ### Layer 3 — Threshold / trade-off analysis (deployment honesty)
-Rather than reporting a single AUROC and stopping, the project reports the
-full precision-recall curve per category and selects an explicit operating
-threshold under a stated business framing (e.g. *"at a 5% false-positive
-budget, the model catches X% of true defects"*), because that's the number a
-QC line actually operates on.
+The full precision-recall and ROC curves are computed per category, and an
+explicit operating point is selected at a **5% false-positive budget** on good
+parts. Two thresholds are reported side by side:
+
+- **test-PR selection** — the highest-recall threshold on the labelled test
+  curve whose FPR ≤ 5% (the standard benchmark analysis; optimistic because it
+  uses test labels),
+- **normal-only calibration** — the 95th percentile of scores on defect-free
+  training images held out of the memory bank (no defect labels needed; what a
+  deployment can actually do).
+
+Per-category confusion counts are pooled into one **overall** recall / FPR /
+precision.
 
 ### The generalization test — cross-category transfer
-A model tuned per-category is the easy version of this problem. The harder,
-more interesting question: **does the clustering step itself transfer** to a
-product category it has never seen? The anomaly-detection backbone's feature
-space is built from `screw`, `metal_nut`, `carpet`, and `tile`; `bottle` is
-held out entirely. At test time, `bottle`'s normal images are used only for
-threshold calibration (no retraining), and the clustering step is applied
-directly to its defect embeddings to see whether coherent, ground-truth-
-aligned failure-mode groups still emerge.
+A pipeline tuned per category is the easy version of this problem. The harder
+question: **does the clustering step itself transfer** to a product category it
+was never tuned on? `bottle` is held out:
+
+1. The embedding mode and PCA size are selected using **source-category labels
+   only** (`screw`, `metal_nut`, `carpet`, `tile`).
+2. The L2 + PCA projection is fitted on the pooled source defect embeddings and
+   **frozen**.
+3. `bottle` gets **no retraining and no labels**: the frozen backbone and the
+   PatchCore memory bank see only its defect-free images, its threshold is
+   calibrated on held-out normals, and its caught defects are projected with
+   the *source* projection and clustered with label-free silhouette k-selection.
+4. Only then are `bottle`'s ground-truth subtypes used to score the clusters.
+   **Retention** = held-out ARI ÷ mean source ARI under the identical frozen
+   pipeline.
 
 ## Results
 
-> Numbers below reflect the runs on this repo's fixed seed (`utils/seed.py`,
-> seed=42) and evaluation splits under `configs/`. Reproduce via the commands
-> in [Usage](#usage); see `results/metrics/` for the full per-run JSON/CSV
-> backing every number in this section.
+> Everything between the markers below is generated by
+> `python -m src.report --update-readme` from the metric files in
+> `results/metrics/` — no number is typed in by hand. Seed 42 throughout
+> (`src/utils/seed.py`). Reproduce with `bash scripts/run_all.sh`.
 
-### Layer 1 — Detection performance
+<!-- RESULTS:START -->
+_No results yet — run `bash scripts/run_all.sh` (see Usage)._
+<!-- RESULTS:END -->
 
-| Category   | Type    | Image AUROC | Pixel AUROC | Published PatchCore (ref.) |
-|------------|---------|:-----------:|:-----------:|:---------------------------:|
-| screw      | object  | `[TBD]`     | `[TBD]`     | ~0.99 / ~0.98               |
-| metal_nut  | object  | `[TBD]`     | `[TBD]`     | ~1.00 / ~0.98               |
-| bottle     | object  | `[TBD]`     | `[TBD]`     | ~1.00 / ~0.98               |
-| carpet     | texture | `[TBD]`     | `[TBD]`     | ~0.98 / ~0.99               |
-| tile       | texture | `[TBD]`     | `[TBD]`     | ~0.99 / ~0.96               |
+Figures: PR/ROC curves in `results/figures/pr_curves/`, anomaly heatmaps in
+`results/figures/heatmaps/`, cluster projections (ground-truth subtype vs.
+predicted cluster) in `results/figures/clusters/`, contingency tables in
+`results/cluster_reports/`.
 
-*Reported against published PatchCore baselines (Roth et al., 2022) for
-context — the goal here is knowing where this implementation stands, not
-claiming to beat SOTA.*
-
-### Layer 3 — Chosen operating point (per category)
-
-| Category  | FP budget | Recall @ budget | Precision @ budget |
-|-----------|:---------:|:----------------:|:-------------------:|
-| screw     | 5%        | `[TBD]`%         | `[TBD]`%             |
-| metal_nut | 5%        | `[TBD]`%         | `[TBD]`%             |
-| bottle    | 5%        | `[TBD]`%         | `[TBD]`%             |
-| carpet    | 5%        | `[TBD]`%         | `[TBD]`%             |
-| tile      | 5%        | `[TBD]`%         | `[TBD]`%             |
-
-Full PR curves for every category are saved to `results/figures/pr_curves/`.
-
-### Layer 2 — Root-cause clustering vs. ground truth (headline result)
-
-| Category  | # true defect subtypes | # clusters found | Adjusted Rand Index | Purity |
-|-----------|:-----------------------:|:-----------------:|:---------------------:|:------:|
-| screw     | `[TBD]`                 | `[TBD]`            | `[TBD]`               | `[TBD]`|
-| metal_nut | `[TBD]`                 | `[TBD]`            | `[TBD]`               | `[TBD]`|
-| bottle    | `[TBD]`                 | `[TBD]`            | `[TBD]`               | `[TBD]`|
-| carpet    | `[TBD]`                 | `[TBD]`            | `[TBD]`               | `[TBD]`|
-| tile      | `[TBD]`                 | `[TBD]`            | `[TBD]`               | `[TBD]`|
-
-Cluster visualizations (UMAP/t-SNE projections colored by predicted cluster
-vs. true defect subtype) are in `results/figures/clusters/`.
-
-### Cross-category transfer (held-out: `bottle`)
-
-| Metric                                             | Value    |
-|-----------------------------------------------------|:--------:|
-| Image AUROC on held-out category                    | `[TBD]`  |
-| Cluster ARI vs. ground truth (no retraining)        | `[TBD]`  |
-| ARI drop vs. in-distribution categories (avg)       | `[TBD]`  |
-
-**Headline claim of this project:** the ARI/purity numbers above, and how
-much they degrade (or don't) on a held-out category, not the AUROC table —
-AUROC on MVTec AD is a "ran the benchmark" result; the clustering validation
-and transfer result are the "added a genuinely new capability" result.
+**Headline claim of this project:** the ARI/purity numbers, and how much they
+hold up on a held-out category — not the AUROC table. AUROC on MVTec AD is a
+"ran the benchmark" result; clustering validation and transfer are the
+"added a genuinely new capability" result.
 
 ---
 
 ## Tech stack
 
 **No LLM or external API is used anywhere in this project.** This is a
-self-contained classical-CV / representation-learning pipeline built entirely
-on pretrained convolutional backbones and unsupervised clustering — there is
-no generative model, chat model, or hosted inference API in the loop.
+self-contained classical-CV / representation-learning pipeline built on a
+pretrained convolutional backbone and unsupervised clustering.
 
 | Layer                          | Tools |
 |---------------------------------|-------|
-| Language / environment          | Python 3.10, conda / venv |
-| Deep learning framework         | PyTorch 2.x, torchvision (pretrained WideResNet-50 / ResNet-18 backbones) |
-| Anomaly detection library       | [`anomalib`](https://github.com/openvinotoolkit/anomalib) (Intel) — PatchCore, PaDiM implementations |
-| Clustering & metrics            | scikit-learn (KMeans, Adjusted Rand Index, silhouette score), `hdbscan` |
-| Dimensionality reduction (viz)  | UMAP, scikit-learn t-SNE |
-| Image I/O / preprocessing       | OpenCV, Pillow |
-| Data handling                   | NumPy, pandas |
-| Visualization                   | matplotlib, seaborn |
-| Experiment notebooks            | Jupyter / nbconvert |
-| Optional interactive demo       | Streamlit (threshold explorer, `app/streamlit_demo.py`) |
-| Testing                         | pytest |
-| Config management               | YAML (`configs/`) |
+| Language / environment          | Python 3.10+, conda / venv |
+| Deep learning framework         | PyTorch 2.x, torchvision (pretrained WideResNet-50-2 / ResNet-18) |
+| Anomaly detection               | PatchCore and PaDiM implemented in PyTorch (`src/models/`) |
+| Clustering & metrics            | scikit-learn (KMeans, HDBSCAN, PCA, ARI, NMI, silhouette), SciPy (connected components, Hungarian matching) |
+| Dimensionality reduction (viz)  | UMAP (falls back to scikit-learn t-SNE) |
+| Image I/O / data                | Pillow, NumPy, pandas |
+| Visualization                   | matplotlib |
+| Experiment notebooks            | Jupyter |
+| Interactive demo                | Streamlit threshold explorer (`app/streamlit_demo.py`) |
+| Testing / CI                    | pytest (51 tests, synthetic data), flake8, black, GitHub Actions |
+| Config management               | YAML with inheritance (`configs/`) |
 
 ## Project structure
 
 ```
-visual-defect-rootcause-clustering/
+visual_defect_rootcaus_clustering/
 ├── README.md
-├── LICENSE
-├── requirements.txt
-├── environment.yml
-├── .gitignore
+├── requirements.txt / requirements-ci.txt / environment.yml / pyproject.toml
 ├── configs/
-│   ├── base_config.yaml                 # shared defaults (backbone, image size, seed)
-│   ├── patchcore_screw.yaml
-│   ├── patchcore_metal_nut.yaml
-│   ├── patchcore_carpet.yaml
-│   ├── patchcore_tile.yaml
+│   ├── base_config.yaml                 # backbone, image size, coreset, budget, clustering, transfer
+│   ├── patchcore_{screw,metal_nut,carpet,tile}.yaml
 │   └── patchcore_bottle.yaml            # held out for cross-category transfer
 ├── data/
 │   ├── README.md                        # MVTec AD download + license + folder layout
 │   └── mvtec_ad/                        # populated locally, gitignored
 ├── notebooks/
-│   ├── 01_eda.ipynb                     # category stats, image counts, defect-type breakdown
+│   ├── 01_eda.ipynb                     # counts, subtype balance, image stats, defect sizes
 │   ├── 02_baseline_results_exploration.ipynb
 │   ├── 03_clustering_analysis.ipynb
 │   └── 04_cross_category_transfer.ipynb
 ├── src/
+│   ├── pipeline.py                      # fit + score + cache one category
+│   ├── report.py                        # results/RESULTS.md + README results block
 │   ├── data/
-│   │   ├── download_mvtec.py            # fetch + extract + validate dataset layout
+│   │   ├── download_mvtec.py            # safe extraction + validation vs. official counts
 │   │   ├── mvtec_index.py               # image index + ground-truth subtype labels
-│   │   ├── eda.py                       # Week 1 EDA tables + figures
-│   │   └── dataset.py                   # PyTorch Dataset / anomalib datamodule wrappers
+│   │   ├── dataset.py                   # PyTorch Dataset (resize/crop/normalise, masks)
+│   │   └── eda.py                       # EDA tables + figures
 │   ├── models/
-│   │   ├── anomaly_detector.py          # PatchCore/PaDiM wrapper over anomalib
-│   │   └── backbone.py                  # pretrained feature extractor config
+│   │   ├── backbone.py                  # frozen pretrained feature extractor
+│   │   └── anomaly_detector.py          # PatchCore, PaDiM, defect embeddings
 │   ├── clustering/
-│   │   ├── embed_extraction.py          # pull embeddings for flagged-defective images
-│   │   ├── cluster.py                   # KMeans / HDBSCAN clustering
-│   │   └── validate_clusters.py         # ARI / purity vs. ground-truth defect labels
+│   │   ├── embed_extraction.py          # caught-defect selection, L2 + PCA projector
+│   │   ├── cluster.py                   # KMeans (oracle / silhouette k), HDBSCAN
+│   │   ├── validate_clusters.py         # ARI, NMI, purity, matched accuracy
+│   │   └── run_clustering.py            # Layer 2 entry point + ablation
 │   ├── evaluation/
 │   │   ├── metrics.py                   # image/pixel AUROC, AUPRO
-│   │   └── threshold_analysis.py        # PR curve + operating-point selection
+│   │   ├── threshold_analysis.py        # PR curves, operating points, calibration
+│   │   ├── sota.py                      # published PatchCore reference numbers
+│   │   └── run_baseline.py              # Layer 1 + 3 entry point
 │   ├── transfer/
-│   │   └── cross_category_transfer.py   # held-out-category clustering transfer experiment
+│   │   └── cross_category_transfer.py   # held-out-category experiment
 │   └── utils/
-│       ├── visualization.py             # defect heatmaps, cluster projection plots
-│       └── seed.py                      # global reproducibility seeding
+│       ├── config.py, seed.py
+│       └── visualization.py             # PR curves, heatmaps, projections, contingency
 ├── scripts/
-│   ├── run_baseline.sh                  # train+eval Layer 1 across all categories
-│   ├── run_clustering.sh                # Layer 2 clustering + validation
-│   └── run_transfer_experiment.sh       # Layer 3 cross-category transfer run
-├── results/
-│   ├── metrics/                         # per-run JSON/CSV metric dumps
-│   ├── figures/                         # PR curves, heatmaps, cluster projections
-│   └── cluster_reports/                 # per-category cluster-to-label confusion matrices
-├── tests/
-│   ├── test_dataset.py
-│   ├── test_clustering.py
-│   └── test_metrics.py
-├── app/
-│   └── streamlit_demo.py                # interactive PR-curve / threshold explorer
-└── .github/workflows/ci.yml             # lint + unit tests on push
+│   ├── run_all.sh                       # everything, then regenerate the README results
+│   ├── run_baseline.sh / run_clustering.sh / run_transfer_experiment.sh
+├── results/                             # metrics/, figures/, cluster_reports/ (generated)
+├── tests/                               # 51 unit + end-to-end tests on synthetic data
+├── app/streamlit_demo.py
+└── .github/workflows/ci.yml
 ```
 
 ## Installation
 
 ```bash
-git clone https://github.com/<your-username>/visual-defect-rootcause-clustering.git
-cd visual-defect-rootcause-clustering
+git clone https://github.com/Seri552003/visual_defect_rootcaus_clustering.git
+cd visual_defect_rootcaus_clustering
 
 # Option A: conda
 conda env create -f environment.yml
 conda activate defect-clustering
 
 # Option B: venv + pip
-python3.10 -m venv .venv
+python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-GPU is strongly recommended for backbone feature extraction (any CUDA GPU
-with ≥6GB VRAM is sufficient — PatchCore/PaDiM require no training loop, only
-forward passes plus a coreset/Mahalanobis fit).
+A CUDA GPU is recommended but not required. On a 4-core CPU a `bottle`-sized
+category (209 train images) takes ~5 minutes and ~3.5 GB RAM with WideResNet-50
+at 224px, so the full 5-category PatchCore run is roughly 30 minutes on CPU and a
+few minutes on a GPU. The first run downloads the ImageNet weights (~270 MB)
+from `download.pytorch.org`.
 
 ## Dataset setup
 
@@ -280,111 +258,115 @@ python -m src.data.download_mvtec --validate-only --strict
 ## Usage
 
 ```bash
-# 0. EDA — tables to results/metrics/eda_*, figures to results/figures/eda/
-python -m src.data.eda --root data/mvtec_ad --out results
-#    (or open notebooks/01_eda.ipynb)
+# Everything: validate data, EDA, detection (PatchCore + PaDiM), clustering,
+# transfer, then regenerate results/RESULTS.md and the README results block.
+bash scripts/run_all.sh
 
-# 1. Layer 1 — baseline anomaly detection, all in-distribution categories
-bash scripts/run_baseline.sh
+# Or step by step:
+python -m src.data.eda --root data/mvtec_ad --out results    # EDA (or notebooks/01_eda.ipynb)
+bash scripts/run_baseline.sh                                 # Layer 1 + 3
+bash scripts/run_clustering.sh                               # Layer 2
+bash scripts/run_transfer_experiment.sh                      # held-out bottle
+python -m src.report --update-readme                         # tables -> README
 
-# 2. Layer 2 — root-cause clustering + validation against ground-truth labels
-bash scripts/run_clustering.sh
-
-# 3. Layer 3 / transfer — cross-category transfer experiment on held-out `bottle`
-bash scripts/run_transfer_experiment.sh
-
-# Optional: interactive threshold explorer
+# Interactive threshold explorer
 streamlit run app/streamlit_demo.py
+
+# Tests
+pytest -q
 ```
 
-Each script writes metrics to `results/metrics/` and figures to
-`results/figures/`; re-running is idempotent (fixed seed, cached embeddings).
+Detection outputs are cached in `results/cache/<method>/<category>/`, so
+clustering, transfer and reporting re-run in seconds; pass `--force` to
+`run_baseline` to recompute. Useful flags: `--device cpu|cuda`,
+`--categories screw tile`, `SKIP_PADIM=1 bash scripts/run_baseline.sh`, and
+`--held-out tile --sources screw metal_nut carpet bottle` for another transfer
+rotation.
 
 ## Methodology notes
 
 - **Why PatchCore over a reconstruction-based method (e.g. autoencoder):**
   patch-embedding memory-bank methods avoid the well-known failure mode of
   autoencoders reconstructing defects "too well" on textured categories, and
-  need no training loop, which keeps the whole pipeline dominated by the
-  clustering/transfer work rather than model training time.
-- **Why validate clustering against ground-truth defect subtypes instead of
-  only visual inspection:** unsupervised clusters can look coherent in a
-  2D projection while not corresponding to anything physically meaningful.
-  MVTec AD's per-image defect-subtype labels give an actual, checkable
-  target for "did the clustering recover real failure modes."
-- **Why hold out an entire category for transfer, not just a validation
-  split:** a per-category-tuned model is the easy version of this problem.
-  Holding out `bottle` entirely (no images seen during backbone/memory-bank
-  construction, only its normal images used for calibration) tests the
-  harder and more industrially relevant question of whether the clustering
-  step generalizes.
+  need no training loop, which keeps the project focused on the clustering and
+  transfer work.
+- **Why implement PatchCore instead of calling a library:** the clustering layer
+  needs access to the patch features, their nearest memory-bank neighbours and
+  per-patch scores, not only the final scores. Owning ~300 lines of detector code
+  makes those available directly and keeps the dependency set small. The unit
+  tests check the coreset, nearest-neighbour search, blur and
+  scoring against brute-force references.
+- **Why anomaly-focused embeddings:** most of a defective image is normal, so a
+  global average of its features mostly describes the product, not the defect.
+  The ablation in `results/metrics/clustering_ablation_patchcore.csv` measures
+  how much focusing on anomalous patches matters.
+- **Why validate clustering against ground-truth subtypes:** unsupervised
+  clusters can look coherent in a 2-D projection while not corresponding to
+  anything physically meaningful. MVTec AD's per-image subtype folders give an
+  actual, checkable target.
+- **Why only caught defects are clustered:** in deployment you can only
+  root-cause what the detector flagged; the caught fraction is reported next to
+  every clustering score.
+- **Why hold out an entire category:** a per-category-tuned pipeline is the easy
+  version. Holding out `bottle`, selecting every clustering hyper-parameter on
+  the other four, and using no `bottle` labels until scoring tests whether the
+  clustering step generalizes.
 
 ## Limitations & honest comparison to SOTA
 
-- Detection performance is reported directly against published PatchCore
-  numbers (Roth et al., 2022) rather than implied to exceed them — MVTec AD
-  is a heavily benchmarked dataset and any AUROC claim needs that reference
-  point to be meaningful.
-- Root-cause clustering is only as good as the underlying anomaly
-  localization; categories with low pixel-AUROC will produce noisier
-  embeddings for Layer 2, and this is visible directly in the ARI numbers.
-- Cross-category transfer is evaluated on a **single** held-out category
-  (`bottle`); this demonstrates feasibility, not a general guarantee across
-  arbitrary unseen product types — a production system would need this
-  tested across a wider rotation of held-out categories.
-- MVTec AD defect subtypes are curated and relatively clean-cut; real
-  production-line defect taxonomies are often messier (mixed/co-occurring
-  defect types), which would likely lower clustering agreement.
+- Detection is reported **per category against published PatchCore numbers**
+  (Roth et al., 2022, `src/evaluation/sota.py`), not implied to exceed them.
+  Differences can come from implementation details (feature pooling, coreset
+  sampling, reweighting) — this is a faithful reimplementation, not the
+  reference code.
+- The test-PR operating point uses test labels to pick the threshold; the
+  normal-calibrated operating point is the deployable estimate and is always
+  reported next to it.
+- Root-cause clustering is only as good as the underlying localization:
+  categories with weak anomaly maps produce noisier embeddings, which shows up
+  directly in their ARI.
+- "Oracle k" uses the true number of subtypes and is an upper-bound setting;
+  the transfer experiment uses label-free silhouette k-selection.
+- MVTec AD has only ~15–25 test images per subtype, so per-category ARI has
+  real variance; treat differences of a few hundredths as noise.
+- Cross-category transfer is evaluated on a **single** held-out category by
+  default. It demonstrates feasibility, not a general guarantee; rotate
+  `--held-out` across categories for a distribution.
+- MVTec AD defect subtypes are curated and clean-cut; real production defect
+  taxonomies are messier (mixed/co-occurring defects), which would likely lower
+  clustering agreement.
 
 ## Development timeline
 
-Built over 8 weeks:
-
-| Week | Focus | Status |
-|------|-------|--------|
-| 1 | Repo scaffolding, dataset access, EDA | ✅ done |
-| 2 | Data/config pipeline, method selection (PatchCore vs. PaDiM) | ⏳ |
-| 3 | Layer 1 baseline, first 3 categories | ⏳ |
-| 4 | Layer 1 completion (5 categories) + pixel-AUROC + debugging buffer | ⏳ |
-| 5 | Layer 2 — root-cause clustering | ⏳ |
-| 6 | Cluster validation against ground-truth defect labels | ⏳ |
-| 7 | Layer 3 — cross-category transfer + threshold analysis | ⏳ |
-| 8 | Visualizations, write-up, README, polish, buffer | ⏳ |
-
-**Week 1 deliverables:**
-- `src/data/mvtec_index.py`: torch-free index of every image (split, binary label, defect
-  subtype, mask path), plus the official per-folder image counts used to verify downloads.
-  It is the single source of ground-truth subtype labels for Layer 2 validation.
-- `src/data/download_mvtec.py`: extraction that refuses path-traversal and symlink members,
-  works with the full archive or per-category archives, and has a `--validate-only` mode that
-  checks the train split is clean, every defect has a mask, and image counts match the release.
-- `src/data/eda.py` + `notebooks/01_eda.ipynb`: split and subtype counts, subtype imbalance,
-  resolution and colour mode, per-channel intensity stats vs. ImageNet, defect-mask area and
-  blob counts, plus per-subtype sample grids with mask overlays.
-- `tests/test_dataset.py`: 17 unit tests on a synthetic MVTec-shaped fixture (no dataset needed).
-- `.github/workflows/ci.yml`: flake8, black --check and pytest on a lightweight
-  dependency set (`requirements-ci.txt`).
+| Week | Focus | Deliverables |
+|------|-------|--------------|
+| 1 | Repo scaffolding, dataset access, EDA | `mvtec_index.py`, safe `download_mvtec.py` with count validation, `eda.py`, `01_eda.ipynb`, CI |
+| 2 | Data/config pipeline, method selection | `dataset.py`, YAML configs with inheritance, `backbone.py`, PaDiM vs. PatchCore |
+| 3 | Layer 1 baseline | PatchCore (coreset, NN scoring, reweighting), `run_baseline.py`, prediction cache |
+| 4 | Layer 1 completion | pixel AUROC, AUPRO, published-SOTA comparison, heatmaps |
+| 5 | Layer 2 — root-cause clustering | defect embeddings (4 modes), KMeans / HDBSCAN, silhouette k |
+| 6 | Cluster validation | ARI / NMI / purity / matched accuracy, contingency reports, ablation |
+| 7 | Layer 3 + transfer | PR curves, operating points (test-PR + calibrated), held-out `bottle` |
+| 8 | Visualization, write-up, polish | figures, notebooks 02–04, Streamlit app, auto-generated results, 51 tests |
 
 ## Future work
 
-- Extend cross-category transfer to a rotating held-out set (all 5
-  categories held out in turn) to get a distribution of transfer
-  performance rather than a single data point.
-- Compare KMeans/HDBSCAN clustering against a supervised few-shot
-  classifier on the same embeddings, as an upper-bound reference.
-- Explore whether combining pixel-level anomaly maps (not just
-  image-level embeddings) into the clustering step improves ARI on
-  texture categories.
+- Rotate the held-out category across all five to get a distribution of
+  transfer retention rather than a single data point.
+- Compare KMeans/HDBSCAN against a supervised few-shot classifier on the same
+  embeddings, as an upper-bound reference.
+- Cluster on pixel-level anomaly-map shape descriptors as well as features, to
+  help texture categories where subtypes differ mainly in shape.
 
 ## Acknowledgments & citations
 
 - Dataset: Bergmann, P. et al., *"MVTec AD — A Comprehensive Real-World
   Dataset for Unsupervised Anomaly Detection,"* CVPR 2019.
-- Method reference: Roth, K. et al., *"Towards Total Recall in Industrial
-  Anomaly Detection,"* CVPR 2022 (PatchCore).
-- Library: [`anomalib`](https://github.com/openvinotoolkit/anomalib), Intel
-  OpenVINO Toolkit — PatchCore/PaDiM implementations used and extended here
-  rather than reimplemented from scratch.
+- Method: Roth, K. et al., *"Towards Total Recall in Industrial Anomaly
+  Detection,"* CVPR 2022 (PatchCore).
+- Comparison method: Defard, T. et al., *"PaDiM: a Patch Distribution Modeling
+  Framework for Anomaly Detection and Localization,"* ICPR 2021.
+- AUPRO: Bergmann, P. et al., *"Uninformed Students,"* CVPR 2020.
 
 ## License
 

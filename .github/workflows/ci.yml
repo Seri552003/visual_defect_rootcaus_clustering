@@ -17,7 +17,9 @@ jobs:
           cache-dependency-path: requirements-ci.txt
 
       - name: Install CI dependencies
-        run: pip install -r requirements-ci.txt
+        run: |
+          pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          pip install -r requirements-ci.txt
 
       - name: Lint (flake8)
         run: flake8 src tests app

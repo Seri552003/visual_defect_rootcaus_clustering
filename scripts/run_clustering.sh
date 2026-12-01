@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
-# TODO: implement — see README Usage section for intended CLI
-set -e
-echo "Not yet implemented: run_clustering.sh"
+# Layer 2: root-cause clustering + validation against ground-truth defect subtypes.
+# Uses cached detection outputs from scripts/run_baseline.sh.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+python -m src.clustering.run_clustering --method patchcore "$@"
