@@ -1,11 +1,13 @@
-# Lightweight dependency set for CI (lint + unit tests).
-# Deliberately excludes torch / anomalib: unit tests run on synthetic data only.
-numpy==1.26.4
-pandas==2.2.2
-Pillow==10.4.0
-matplotlib==3.9.1
-PyYAML==6.0.2
-tqdm==4.66.5
-pytest==8.3.2
+# Lightweight dependency set for CI (lint + unit tests on synthetic data).
+# torch is installed from the CPU wheel index in the workflow.
+numpy>=1.26
+pandas>=2.2
+Pillow>=10.4
+matplotlib>=3.9
+scikit-learn>=1.5
+scipy>=1.11
+PyYAML>=6.0
+tqdm>=4.66
+pytest>=8.3
 black==24.8.0
 flake8==7.1.1

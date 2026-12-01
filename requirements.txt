@@ -1,41 +1,29 @@
-# Core deep learning
-torch==2.3.1
-torchvision==0.18.1
+# Core deep learning (CPU works; a CUDA GPU makes PatchCore ~10x faster)
+torch>=2.3,<3
+torchvision>=0.18
 
-# Anomaly detection
-anomalib==1.1.1
+# Clustering, metrics, numerics
+scikit-learn>=1.5        # includes HDBSCAN (sklearn.cluster.HDBSCAN)
+scipy>=1.11
+umap-learn>=0.5.6        # optional: projections for figures (falls back to t-SNE)
 
-# Clustering & metrics
-scikit-learn==1.5.1
-hdbscan==0.8.38.post1
-umap-learn==0.5.6
+# Image I/O / data handling
+Pillow>=10.4
+numpy>=1.26
+pandas>=2.2
 
-# Image I/O / preprocessing
-opencv-python==4.10.0.84
-Pillow==10.4.0
+# Visualization / notebooks / demo
+matplotlib>=3.9
+jupyterlab>=4.2
+ipykernel>=6.29
+nbformat>=5.10
+streamlit>=1.37
 
-# Data handling
-numpy==1.26.4
-pandas==2.2.2
-
-# Visualization
-matplotlib==3.9.1
-seaborn==0.13.2
-
-# Notebooks
-jupyterlab==4.2.4
-ipykernel==6.29.5
-
-# Optional interactive demo
-streamlit==1.37.0
-
-# Config
-PyYAML==6.0.2
+# Config / utils
+PyYAML>=6.0
+tqdm>=4.66
 
 # Testing / dev
-pytest==8.3.2
+pytest>=8.3
 black==24.8.0
 flake8==7.1.1
-
-# Progress bars / utils
-tqdm==4.66.5

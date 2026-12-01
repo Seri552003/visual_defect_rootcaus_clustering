@@ -15,7 +15,8 @@ This project uses the **MVTec Anomaly Detection (MVTec AD)** dataset. It is
 Alternatively, once you have accepted the license, use the helper script:
 
 ```bash
-python src/data/download_mvtec.py --categories screw metal_nut bottle carpet tile --dest data/mvtec_ad
+python -m src.data.download_mvtec --archive /path/to/mvtec_anomaly_detection.tar.xz \
+    --categories screw metal_nut bottle carpet tile --dest data/mvtec_ad
 ```
 
 (The script expects either a direct download URL or a locally-downloaded

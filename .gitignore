@@ -18,6 +18,8 @@ data/*.tar.xz
 data/*.zip
 
 # Model artifacts / large binaries
+results/cache/
+*.npz
 *.pt
 *.pth
 *.ckpt

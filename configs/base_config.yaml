@@ -1,1 +1,53 @@
-# TODO (Week 2): fill in base_config.yaml — backbone, image size, coreset ratio, category paths
+# Shared defaults. Per-category configs inherit from this file via `inherit:`
+# and override only what differs.
+
+seed: 42
+
+data:
+  root: data/mvtec_ad
+  resize: 256            # shorter side resized to this...
+  crop: 224              # ...then centre-cropped (PatchCore paper protocol)
+  batch_size: 16
+  num_workers: 2
+
+model:
+  method: patchcore      # patchcore | padim
+  backbone: wide_resnet50_2
+  pretrained: true
+  layers: [layer2, layer3]
+  patchcore:
+    patch_size: 3                # local neighbourhood aggregation (3x3 avg pool)
+    feature_dim: 1024            # target dim after adaptive pooling of concatenated layers
+    coreset_ratio: 0.1           # PatchCore-10%
+    coreset_projection_dim: 128  # Johnson-Lindenstrauss projection for greedy coreset
+    num_neighbors: 9             # neighbours used for image-score reweighting (paper eq. 7)
+    blur_sigma: 4.0              # gaussian smoothing of the anomaly map
+  padim:
+    reduced_dim: 200             # random channel subset (Defard et al. use 550 on layer1-3;
+                                 # 200 keeps the per-position covariance tractable on CPU)
+
+evaluation:
+  fpr_budget: 0.05               # operating point: max false-positive rate on good parts
+  calibration_fraction: 0.1      # share of train/good held out of the memory bank for
+                                 # label-free threshold calibration
+  compute_pro: true
+
+clustering:
+  embedding: anomaly_weighted    # global | anomaly_weighted | topk_patches | residual_topk
+  topk: 10                       # patches used by the top-k embedding modes
+  pca_dim: 32                    # PCA before clustering (fit on the clustered set)
+  k_selection: oracle            # oracle (k = #GT subtypes) | silhouette (label-free)
+  k_range: [2, 8]                # search range for silhouette k-selection
+  hdbscan_min_cluster_size: 5
+  only_true_positives: true      # cluster only defects the detector actually flagged
+  flag_threshold: calibrated     # calibrated (label-free, held-out normals) | test_pr | none
+
+transfer:
+  held_out: bottle
+  sources: [screw, metal_nut, carpet, tile]
+  pca_dims: [8, 16, 32]          # grid searched on SOURCE categories only
+  k_selection: silhouette        # label-free: an unseen category's subtype count is unknown
+
+paths:
+  results: results
+  cache: results/cache

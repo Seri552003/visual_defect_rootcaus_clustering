@@ -1,1 +1,4 @@
-# TODO (Week 2): fill in patchcore_bottle.yaml — backbone, image size, coreset ratio, category paths
+inherit: base_config.yaml
+category: bottle
+# Held out for the cross-category transfer experiment (configs/base_config.yaml: transfer).
+# Its defect labels are never used to select any clustering hyper-parameter.
