@@ -160,7 +160,7 @@ def main(argv: list[str] | None = None) -> dict:
     metrics_dir = results_dir / "metrics"
     metrics_dir.mkdir(parents=True, exist_ok=True)
     df.to_csv(metrics_dir / f"detection_{args.method}.csv", index=False)
-    with open(metrics_dir / f"detection_{args.method}_summary.json", "w") as f:
+    with open(metrics_dir / f"detection_{args.method}_summary.json", "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
     plot_pr_curves(
         curves,

@@ -75,7 +75,7 @@ def run_detection(
 
     test_pred.save(test_path)
     calib_pred.save(calib_path)
-    with open(out / "run_info.json", "w") as f:
+    with open(out / "run_info.json", "w", encoding="utf-8") as f:
         json.dump(
             {
                 "category": category,

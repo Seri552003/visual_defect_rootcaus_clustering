@@ -69,7 +69,9 @@ def test_clustering_outputs(synthetic_run):
 def test_transfer_outputs(synthetic_run):
     results, _, _, tr = synthetic_run
     assert tr["held_out"] == "cat_c" and tr["sources"] == ["cat_a", "cat_b"]
-    saved = json.loads((results / "metrics" / "transfer_cat_c_patchcore.json").read_text())
+    saved = json.loads(
+        (results / "metrics" / "transfer_cat_c_patchcore.json").read_text(encoding="utf-8")
+    )
     assert "ari_retention" in saved and saved["selected_on_sources"]["k_selection"] == "silhouette"
 
 
@@ -78,9 +80,11 @@ def test_report_and_readme_update(synthetic_run, tmp_path):
     md = report.build_markdown(results)
     assert "Headline numbers" in md and "ARI retention" in md
     readme = tmp_path / "README.md"
-    readme.write_text(f"intro\n{report.START}\nSTALE_PLACEHOLDER\n{report.END}\noutro\n")
+    readme.write_text(
+        f"intro\n{report.START}\nSTALE_PLACEHOLDER\n{report.END}\noutro\n", encoding="utf-8"
+    )
     assert report.update_readme(readme, md)
-    text = readme.read_text()
+    text = readme.read_text(encoding="utf-8")
     assert (
         "STALE_PLACEHOLDER" not in text and "Headline numbers" in text and text.endswith("outro\n")
     )

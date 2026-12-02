@@ -163,7 +163,9 @@ def main(argv: list[str] | None = None) -> dict:
 
     metrics_dir = results_dir / "metrics"
     metrics_dir.mkdir(parents=True, exist_ok=True)
-    with open(metrics_dir / f"transfer_{args.held_out}_{args.method}.json", "w") as f:
+    with open(
+        metrics_dir / f"transfer_{args.held_out}_{args.method}.json", "w", encoding="utf-8"
+    ) as f:
         json.dump(summary, f, indent=2, default=float)
     rep = results_dir / "cluster_reports"
     table = contingency(t["true"], labels_t)

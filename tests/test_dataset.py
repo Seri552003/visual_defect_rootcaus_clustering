@@ -197,6 +197,9 @@ def test_run_eda_writes_outputs(fake_mvtec, tmp_path):
     result = eda.run_eda(fake_mvtec, out, FAKE_CATS, max_images=2, make_figures=True)
     assert result["n_images"] == sum(_expected_total(c) for c in FAKE_CATS)
     assert result["n_defects_missing_mask"] == 0
-    assert json.loads((out / "metrics" / "eda_summary.json").read_text())["categories"] == FAKE_CATS
+    assert (
+        json.loads((out / "metrics" / "eda_summary.json").read_text(encoding="utf-8"))["categories"]
+        == FAKE_CATS
+    )
     for name in ("split_counts", "defect_subtypes", "defect_area", "samples_screw", "samples_tile"):
         assert (out / "figures" / "eda" / f"{name}.png").stat().st_size > 0

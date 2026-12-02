@@ -8,6 +8,9 @@ requires-python = ">=3.10"
 pythonpath = ["."]
 testpaths = ["tests"]
 filterwarnings = [
+    # Windows defaults to cp1252: every text file in src/ must say encoding="utf-8".
+    # Enforced when run with PYTHONWARNDEFAULTENCODING=1 (as CI does).
+    "error::EncodingWarning:src.*",
     "ignore::FutureWarning:umap.*",
     "ignore::UserWarning:umap.*",
 ]

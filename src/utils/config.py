@@ -27,7 +27,7 @@ def load_config(path: str | Path, overrides: dict | None = None) -> dict[str, An
     path = Path(path)
     if not path.exists() and (CONFIG_DIR / path).exists():
         path = CONFIG_DIR / path
-    with open(path) as f:
+    with open(path, encoding="utf-8") as f:
         cfg = yaml.safe_load(f) or {}
     parent = cfg.pop("inherit", None)
     if parent:

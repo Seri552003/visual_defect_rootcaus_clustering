@@ -30,7 +30,7 @@ def _f(x, digits: int = 3, pct: bool = False) -> str:
 
 
 def _read_json(path: Path) -> dict | None:
-    return json.loads(path.read_text()) if path.exists() else None
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
 def build_markdown(results: Path, method: str = "patchcore") -> str:
@@ -80,7 +80,7 @@ def build_markdown(results: Path, method: str = "patchcore") -> str:
             f"**{_f(clu_sum['mean_purity'], pct=True)}** | `clustering_summary_{method}.json` |"
         )
     for tp in transfers:
-        t = json.loads(tp.read_text())
+        t = json.loads(tp.read_text(encoding="utf-8"))
         out.append(
             f"| Clustering ARI retention on unseen `{t['held_out']}` | "
             f"**{_f(t['ari_retention'], pct=True)}** | `{tp.name}` |"
@@ -186,7 +186,7 @@ def build_markdown(results: Path, method: str = "patchcore") -> str:
 
     # ---- Transfer -------------------------------------------------------------
     for tp in transfers:
-        t = json.loads(tp.read_text())
+        t = json.loads(tp.read_text(encoding="utf-8"))
         s = t["selected_on_sources"]
         op = t["target_calibrated_operating_point"]
         out += [
@@ -212,12 +212,12 @@ def build_markdown(results: Path, method: str = "patchcore") -> str:
 
 
 def update_readme(readme: Path, block: str) -> bool:
-    text = readme.read_text()
+    text = readme.read_text(encoding="utf-8")
     if START not in text or END not in text:
         return False
     head, rest = text.split(START, 1)
     _, tail = rest.split(END, 1)
-    readme.write_text(f"{head}{START}\n{block}{END}{tail}")
+    readme.write_text(f"{head}{START}\n{block}{END}{tail}", encoding="utf-8")
     return True
 
 
@@ -229,7 +229,7 @@ def main(argv: list[str] | None = None) -> str:
     p.add_argument("--readme", type=Path, default=Path("README.md"))
     args = p.parse_args(argv)
     md = build_markdown(args.results, args.method)
-    (args.results / "RESULTS.md").write_text("# Results\n\n" + md)
+    (args.results / "RESULTS.md").write_text("# Results\n\n" + md, encoding="utf-8")
     print(md)
     if args.update_readme:
         ok = update_readme(args.readme, md)

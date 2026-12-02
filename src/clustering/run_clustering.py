@@ -158,7 +158,7 @@ def main(argv: list[str] | None = None) -> dict:
         "per_category": prim[PRIMARY_COLS].to_dict(orient="records") if len(prim) else [],
         "ablation_mean_over_categories": ablation.to_dict(orient="records"),
     }
-    with open(metrics_dir / f"clustering_summary_{args.method}.json", "w") as f:
+    with open(metrics_dir / f"clustering_summary_{args.method}.json", "w", encoding="utf-8") as f:
         json.dump(summary, f, indent=2)
 
     print("\nAblation (mean over categories):")

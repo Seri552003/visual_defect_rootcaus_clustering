@@ -28,4 +28,6 @@ jobs:
         run: black --check src tests app
 
       - name: Unit tests
+        env:
+          PYTHONWARNDEFAULTENCODING: "1"
         run: pytest -q

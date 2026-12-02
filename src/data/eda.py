@@ -387,7 +387,7 @@ def run_eda(
         "count_mismatches_vs_reference": [m.__dict__ for m in mismatches],
         "reference_checked": sorted(set(index["category"]) & set(REFERENCE_COUNTS)),
     }
-    with open(metrics_dir / "eda_summary.json", "w") as f:
+    with open(metrics_dir / "eda_summary.json", "w", encoding="utf-8") as f:
         json.dump(result, f, indent=2, default=str)
 
     if make_figures:
