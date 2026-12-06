@@ -9,3 +9,4 @@ bash scripts/run_baseline.sh "$@"
 bash scripts/run_clustering.sh
 bash scripts/run_transfer_experiment.sh
 python -m src.report --update-readme
+python -m src.dashboard_data

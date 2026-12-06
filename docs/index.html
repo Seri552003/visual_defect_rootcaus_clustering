@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Defect Root-Cause Clustering</title>
+<meta name="description" content="PatchCore anomaly detection on MVTec AD with unsupervised root-cause clustering, validated against ground-truth defect types, and transfer to an unseen product category.">
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink-2: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --accent: #257de0; --ref: #9c9c9c; --chip: #f1f1f1;
+    --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; --s5: #ee7fac; --s6: #008a17;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --accent: #338ced; --ref: #6b6b6b; --chip: #262626;
+      --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink-2: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --accent: #338ced; --ref: #6b6b6b; --chip: #262626;
+    --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; --s5: #e24d8b; --s6: #0aac23;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--page); color: var(--ink);
+    font: 15px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  a { color: var(--accent); }
+  code { background: var(--chip); padding: 1px 5px; border-radius: 4px; font-size: 0.88em; }
+  header.top {
+    position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--page) 88%, transparent);
+    backdrop-filter: blur(8px); border-bottom: 1px solid var(--border);
+  }
+  .bar { max-width: 1120px; margin: 0 auto; padding: 10px 16px; display: flex; gap: 18px;
+         align-items: center; flex-wrap: wrap; }
+  .bar strong { font-size: 15px; margin-right: auto; }
+  .bar nav { display: flex; gap: 14px; flex-wrap: wrap; font-size: 14px; }
+  .bar nav a { color: var(--ink-2); text-decoration: none; white-space: nowrap; }
+  .bar nav a:hover { color: var(--ink); }
+  .theme { border: 1px solid var(--border); background: var(--surface); color: var(--ink);
+           border-radius: 8px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+  main { max-width: 1120px; margin: 0 auto; padding: 8px 16px 64px; }
+  h1 { font-size: clamp(28px, 4.2vw, 42px); line-height: 1.15; margin: 32px 0 12px; }
+  h2 { font-size: 24px; margin: 0 0 4px; }
+  h3 { font-size: 16px; margin: 20px 0 8px; }
+  .lede { font-size: 17px; color: var(--ink-2); max-width: 760px; margin: 0 0 24px; }
+  .muted { color: var(--ink-2); font-size: 13.5px; }
+  section { background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+            padding: 24px; margin: 20px 0; scroll-margin-top: 64px; }
+  .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
+  .tile { background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+          padding: 14px 16px; }
+  .tile .k { font-size: 13px; color: var(--ink-2); }
+  .tile .v { font-size: 30px; font-weight: 600; letter-spacing: -0.01em; }
+  .tile .d { font-size: 12.5px; color: var(--ink-2); }
+  .steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .steps div b { display: block; margin-bottom: 4px; }
+  .steps div { font-size: 14px; color: var(--ink-2); }
+  .steps div b { color: var(--ink); }
+  .controls { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; margin: 12px 0; }
+  .controls label { font-size: 13px; color: var(--ink-2); display: grid; gap: 4px; }
+  select, input[type=range] { font: inherit; }
+  select { background: var(--surface); color: var(--ink); border: 1px solid var(--border);
+           border-radius: 8px; padding: 6px 8px; min-width: 150px; }
+  input[type=range] { width: min(420px, 80vw); accent-color: var(--accent); }
+  .seg { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; background: transparent; color: var(--ink-2); padding: 6px 12px;
+                font: inherit; font-size: 13px; cursor: pointer; }
+  .seg button[aria-pressed=true] { background: var(--chip); color: var(--ink); font-weight: 600; }
+  .chart { width: 100%; min-height: 300px; }
+  .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .tablewrap { overflow-x: auto; margin: 12px 0; }
+  table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  th, td { text-align: right; padding: 7px 10px; border-bottom: 1px solid var(--grid);
+           white-space: nowrap; font-variant-numeric: tabular-nums; }
+  th { color: var(--ink-2); font-weight: 500; }
+  th:first-child, td:first-child { text-align: left; }
+  img.fig { width: 100%; height: auto; border-radius: 8px; border: 1px solid var(--border);
+            background: #fff; display: block; }
+  .note { border-left: 3px solid var(--ref); padding: 6px 12px; color: var(--ink-2);
+          font-size: 14px; margin: 12px 0; }
+  ul.caveats { padding-left: 20px; color: var(--ink-2); font-size: 14px; }
+  @media (max-width: 640px) {
+    header.top { position: static; }
+    .bar nav { flex-wrap: nowrap; overflow-x: auto; width: 100%; order: 3; }
+    section { padding: 16px; }
+  }
+  footer { color: var(--ink-2); font-size: 13px; text-align: center; margin-top: 32px; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="bar">
+    <strong>Defect root-cause clustering</strong>
+    <nav>
+      <a href="#how">How it works</a><a href="#detection">Detection</a>
+      <a href="#threshold">Threshold</a><a href="#clustering">Clustering</a>
+      <a href="#transfer">Transfer</a><a href="#dataset">Dataset</a>
+    </nav>
+    <button class="theme" id="themeBtn" type="button" aria-label="Toggle colour theme">Theme</button>
+  </div>
+</header>
+
+<main>
+  <h1>Visual defect detection with root-cause clustering</h1>
+  <p class="lede">PatchCore anomaly detection on 5 MVTec AD categories, extended with an
+    unsupervised layer that groups caught defects into failure modes, checks those groups
+    against the real defect types, and is tested on a product category it was never tuned on.</p>
+  <div class="tiles" id="kpis"></div>
+
+  <section id="how">
+    <h2>How it works</h2>
+    <p class="muted">No model is trained: a frozen ImageNet WideResNet-50 supplies the features.</p>
+    <div class="steps">
+      <div><b>1 · Detect</b>PatchCore keeps a coreset of patch features from defect-free images and
+        scores each test patch by its distance to the nearest one. Highest patch distance = image score.</div>
+      <div><b>2 · Choose a threshold</b>The full PR/ROC curve is swept and the threshold set at a 5%
+        false-positive budget on good parts, the number a QC line actually runs on.</div>
+      <div><b>3 · Group by root cause</b>For each caught defect, its most anomalous patches minus their
+        nearest normal patches form an embedding, clustered with KMeans or HDBSCAN.</div>
+      <div><b>4 · Validate &amp; transfer</b>Clusters are scored against the dataset's defect-type
+        labels (ARI, purity); then the frozen pipeline is applied to an unseen category.</div>
+    </div>
+    <h3>Honest caveats</h3>
+    <ul class="caveats" id="caveats"></ul>
+  </section>
+
+  <section id="detection">
+    <h2>1 · Detection</h2>
+    <p class="muted" id="detRef"></p>
+    <div class="tiles" id="detKpis"></div>
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Metric" id="detSeg">
+        <button type="button" data-m="image" aria-pressed="true">Image AUROC</button>
+        <button type="button" data-m="pixel" aria-pressed="false">Pixel AUROC</button>
+      </div>
+    </div>
+    <div class="chart" id="detChart"></div>
+    <div class="tablewrap" id="detTable"></div>
+    <h3>Where does it look?</h3>
+    <div class="controls"><label>Category <select id="heatCat"></select></label></div>
+    <img class="fig" id="heatImg" alt="Anomaly heatmaps">
+    <p class="muted">Top: test image with the ground-truth defect outline. Bottom: PatchCore anomaly map.</p>
+  </section>
+
+  <section id="threshold">
+    <h2>2 · Threshold explorer</h2>
+    <p class="muted">Each image is flagged when its anomaly score is at or above the threshold.</p>
+    <div id="thrBody"></div>
+  </section>
+
+  <section id="clustering">
+    <h2>3 · Root-cause clustering</h2>
+    <p class="muted">Caught defects are grouped without labels, then compared with the real defect
+      types. ARI: 0 = chance, 1 = identical grouping.</p>
+    <div class="tiles" id="cluKpis"></div>
+    <p class="note" id="cluNote"></p>
+    <div class="chart" id="ablChart"></div>
+    <p class="muted"><code>residual_topk</code> = how the most anomalous patches differ from their
+      nearest normal patches. <code>global</code> = average of the whole image, which mostly describes
+      the product rather than the defect.</p>
+    <div class="tablewrap" id="cluTable"></div>
+    <div class="controls"><label>Inspect a category <select id="cluCat"></select></label></div>
+    <div id="cluView"></div>
+    <div class="chart" id="cluCont" style="min-height:200px"></div>
+  </section>
+
+  <section id="transfer">
+    <h2>4 · Unseen-category transfer</h2>
+    <p id="trProtocol"></p>
+    <div class="tiles" id="trKpis"></div>
+    <div class="chart" id="trChart"></div>
+    <div id="trView"></div>
+    <div class="chart" id="trCont" style="min-height:200px"></div>
+    <p class="muted" id="trContext"></p>
+  </section>
+
+  <section id="dataset">
+    <h2>Dataset: MVTec AD</h2>
+    <p class="muted">Non-commercial research licence; only derived figures are shown here.</p>
+    <div class="tablewrap" id="edaTable"></div>
+    <div class="two">
+      <img class="fig" loading="lazy" id="edaSplit" alt="Images per split">
+      <img class="fig" loading="lazy" id="edaArea" alt="Defect size per category">
+    </div>
+    <h3>Sample images</h3>
+    <div class="controls"><label>Category <select id="edaCat"></select></label></div>
+    <img class="fig" loading="lazy" id="edaSamples" alt="Sample test images with defect masks">
+  </section>
+
+  <footer id="foot"></footer>
+</main>
+
+<script src="data.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.2/plotly.min.js"></script>
+<script>
+(() => {
+  const D = window.DASHBOARD;
+  const $ = (id) => document.getElementById(id);
+  if (!D) { document.querySelector("main").innerHTML = "<p>No data.js found. Run <code>python -m src.dashboard_data</code>.</p>"; return; }
+
+  // ---------- theme ---------------------------------------------------------
+  const root = document.documentElement;
+  const isDark = () => root.dataset.theme ? root.dataset.theme === "dark"
+    : matchMedia("(prefers-color-scheme: dark)").matches;
+  try { const t = localStorage.getItem("theme"); if (t) root.dataset.theme = t; } catch (e) {}
+  $("themeBtn").addEventListener("click", () => {
+    root.dataset.theme = isDark() ? "light" : "dark";
+    try { localStorage.setItem("theme", root.dataset.theme); } catch (e) {}
+    renderCharts();
+  });
+  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => renderCharts());
+  const v = (name) => getComputedStyle(root).getPropertyValue(name).trim();
+  const series = (i) => v(`--s${(i % 6) + 1}`);
+
+  // ---------- helpers -------------------------------------------------------
+  const pct = (x, d = 1) => (x == null || Number.isNaN(x)) ? "–" : `${(x * 100).toFixed(d)}%`;
+  const f3 = (x) => (x == null) ? "–" : Number(x).toFixed(3);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const hasFig = (name) => (D.figures || []).includes(name);
+  const figSrc = (name) => `assets/${name}`;
+  const tile = (k, val, d = "") => `<div class="tile"><div class="k">${k}</div><div class="v">${val}</div>${d ? `<div class="d">${d}</div>` : ""}</div>`;
+  const table = (cols, rows) => `<table><thead><tr>${cols.map((c) => `<th>${c[1]}</th>`).join("")}</tr></thead><tbody>${
+    rows.map((r) => `<tr>${cols.map(([k, , fmt]) => `<td>${fmt ? fmt(r[k]) : esc(r[k])}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const fillSelect = (sel, opts, pick) => { sel.innerHTML = opts.map((o) => `<option${o === pick ? " selected" : ""}>${esc(o)}</option>`).join(""); };
+  const layout = (extra = {}) => ({
+    paper_bgcolor: "rgba(0,0,0,0)", plot_bgcolor: "rgba(0,0,0,0)",
+    font: { family: 'system-ui, -apple-system, "Segoe UI", sans-serif', color: v("--ink"), size: 13 },
+    margin: { l: 10, r: 16, t: 40, b: 10 },
+    legend: { orientation: "h", y: 1.02, yanchor: "bottom", x: 0, font: { color: v("--ink-2") } },
+    xaxis: { gridcolor: v("--grid"), zerolinecolor: v("--axis"), color: v("--ink-2"), automargin: true },
+    yaxis: { gridcolor: v("--grid"), zerolinecolor: v("--axis"), color: v("--ink-2"), automargin: true },
+    hoverlabel: { font: { size: 12 } }, ...extra,
+  });
+  const plot = (id, traces, lay) => window.Plotly && Plotly.react(id, traces, lay,
+    { displayModeBar: false, responsive: true });
+
+  const det = D.detection.summary, rows = D.detection.per_category, cats = D.categories;
+  const clu = D.clustering.summary || {}, tr = D.transfer;
+  const op = det.overall_testpr_operating_point, cal = det.overall_calibrated_operating_point;
+
+  // ---------- static content ------------------------------------------------
+  $("kpis").innerHTML = [
+    tile("Image AUROC, mean of 5", pct(det.mean_image_auroc), `published PatchCore ${pct(det.mean_published_image_auroc)}`),
+    tile(`Recall at ≤${pct(det.fpr_budget, 0)} false positives`, pct(op.recall), `actual FPR ${pct(op.fpr)}`),
+    tile("Clustering ARI vs. true types", clu.mean_ari != null ? clu.mean_ari.toFixed(2) : "–", "0 = chance, 1 = perfect"),
+    tile("Cluster purity", pct(clu.mean_purity)),
+    tr ? tile(`ARI retained on unseen ${esc(tr.held_out)}`, pct(tr.ari_retention), "no retraining, no labels") : "",
+  ].join("");
+  const ps = clu.primary_setting || {};
+  $("caveats").innerHTML = [
+    `The ${pct(op.recall)} recall uses a threshold picked on the labelled test curve. Set from defect-free images alone it gave ${pct(cal.recall)} recall but ${pct(cal.fpr)} false positives: a real deployment gap.`,
+    `The clustering setting (<code>${esc(ps.embedding || "?")}</code>, true number of types) is the best of an ablation scored against test labels. The transfer test is the label-clean check: it chose the same embedding using source labels only.`,
+    "One held-out category shows feasibility, not a guarantee.",
+  ].map((t) => `<li>${t}</li>`).join("");
+
+  $("detRef").textContent = `Compared with ${det.published_reference}.`;
+  $("detKpis").innerHTML = [
+    tile("Mean image AUROC", pct(det.mean_image_auroc), `${((det.mean_image_auroc - det.mean_published_image_auroc) * 100).toFixed(1)} pts vs. published`),
+    tile("Mean pixel AUROC", pct(det.mean_pixel_auroc), `${((det.mean_pixel_auroc - det.mean_published_pixel_auroc) * 100).toFixed(1)} pts vs. published`),
+    tile("Mean AUPRO", pct(det.mean_aupro), "small defects weigh as much as large ones"),
+  ].join("");
+  $("detTable").innerHTML = table([
+    ["category", "category"], ["category_type", "type"], ["image_auroc", "image AUROC", f3],
+    ["published_image_auroc", "published", f3], ["pixel_auroc", "pixel AUROC", f3],
+    ["published_pixel_auroc", "published", f3], ["aupro", "AUPRO", f3], ["average_precision", "AP", f3],
+  ], rows);
+  fillSelect($("heatCat"), cats, cats.includes("metal_nut") ? "metal_nut" : cats[0]);
+  const setHeat = () => { $("heatImg").src = figSrc(`heatmaps__${$("heatCat").value}_${D.method}.webp`); };
+  $("heatCat").addEventListener("change", setHeat); setHeat();
+
+  // ---------- detection chart -----------------------------------------------
+  let detMetric = "image";
+  $("detSeg").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    detMetric = b.dataset.m;
+    $("detSeg").querySelectorAll("button").forEach((x) => x.setAttribute("aria-pressed", x === b));
+    renderDetection();
+  });
+  function renderDetection() {
+    const col = `${detMetric}_auroc`, pub = `published_${detMetric}_auroc`;
+    const name = detMetric === "image" ? "Image AUROC" : "Pixel AUROC";
+    const ys = rows.map((r) => r.category);
+    const traces = rows.map((r) => ({ x: [r[pub], r[col]], y: [r.category, r.category], mode: "lines",
+      line: { color: v("--ref"), width: 2 }, hoverinfo: "skip", showlegend: false }));
+    traces.push({ x: rows.map((r) => r[pub]), y: ys, mode: "markers", name: "Published PatchCore",
+      marker: { size: 12, color: v("--ref"), symbol: "diamond" }, hovertemplate: "%{y}: published %{x:.3f}<extra></extra>" });
+    traces.push({ x: rows.map((r) => r[col]), y: ys, mode: "markers+text", name: "This project",
+      marker: { size: 13, color: series(0) }, text: rows.map((r) => r[col].toFixed(3)),
+      textposition: rows.map((r) => (r[col] <= (r[pub] ?? 0) ? "middle left" : "middle right")),
+      textfont: { size: 11, color: v("--ink") }, hovertemplate: "%{y}: %{x:.3f}<extra></extra>" });
+    const lo = Math.min(...rows.map((r) => Math.min(r[col], r[pub] ?? 1)));
+    const L = layout({ height: 340, title: { text: `${name} per category (axis zoomed to the top of the scale)`, x: 0, font: { size: 15 } } });
+    L.margin.t = 70;
+    L.xaxis = { ...L.xaxis, range: [lo - 0.02, 1.012], tickformat: ".2f" };
+    L.yaxis = { ...L.yaxis, autorange: "reversed" };
+    plot("detChart", traces, L);
+  }
+
+  // ---------- threshold explorer -------------------------------------------
+  function confusion(y, s, t) {
+    let tp = 0, fp = 0, pos = 0, neg = 0;
+    for (let i = 0; i < y.length; i++) { const f = s[i] >= t; if (y[i]) { pos++; if (f) tp++; } else { neg++; if (f) fp++; } }
+    return { recall: tp / Math.max(pos, 1), fpr: fp / Math.max(neg, 1), precision: tp + fp ? tp / (tp + fp) : 1, tp, fp, pos, neg };
+  }
+  function bestThreshold(y, s, budget) {
+    const u = [...new Set(s)].sort((a, b) => a - b);
+    for (const t of u) if (confusion(y, s, t).fpr <= budget + 1e-12) return t;
+    return Math.max(...s) + 1e-6;
+  }
+  const quantileHigher = (arr, q) => { const a = [...arr].sort((x, y) => x - y); return a[Math.min(a.length - 1, Math.ceil(q * (a.length - 1)))]; };
+
+  let thr = { cat: cats[0], budget: det.fpr_budget, value: null };
+  function setupThreshold() {
+    if (!D.scores) {
+      $("thrBody").innerHTML = `<p class="note">Per-image scores have not been exported yet, so the live slider is off. Showing the curves and chosen operating points.</p>
+        ${hasFig(`pr_curves__pr_roc_${D.method}.webp`) ? `<img class="fig" src="${figSrc(`pr_curves__pr_roc_${D.method}.webp`)}" alt="PR and ROC curves">` : ""}
+        <div class="tablewrap">${table([["category", "category"], ["testpr_recall", "recall (test-PR)", pct],
+          ["testpr_fpr", "FPR (test-PR)", pct], ["calib_recall", "recall (calibrated)", pct], ["calib_fpr", "FPR (calibrated)", pct]], rows)}</div>`;
+      return;
+    }
+    $("thrBody").innerHTML = `
+      <div class="controls">
+        <label>Category <select id="thrCat"></select></label>
+        <label>False-positive budget: <b id="thrBudgetV"></b><input type="range" id="thrBudget" min="0" max="0.3" step="0.01"></label>
+      </div>
+      <div class="controls">
+        <label>Threshold: <b id="thrV"></b><input type="range" id="thrSlider"></label>
+        <div class="seg" role="group" aria-label="Reset threshold" id="thrPreset">
+          <button type="button" data-p="pr" aria-pressed="false">Test-PR threshold</button>
+          <button type="button" data-p="cal" aria-pressed="false">Calibrated on normals</button>
+        </div>
+      </div>
+      <div class="tiles" id="thrKpis"></div>
+      <div class="chart" id="thrHist"></div>
+      <h3>Which defect types get through?</h3>
+      <div class="chart" id="thrTypes" style="min-height:160px"></div>`;
+    fillSelect($("thrCat"), cats, thr.cat);
+    $("thrBudget").value = thr.budget;
+    $("thrCat").addEventListener("change", () => { thr.cat = $("thrCat").value; thr.value = null; renderThreshold(); });
+    $("thrBudget").addEventListener("input", () => { thr.budget = +$("thrBudget").value; thr.value = null; renderThreshold(); });
+    $("thrSlider").addEventListener("input", () => { thr.value = +$("thrSlider").value; renderThreshold(); });
+    $("thrPreset").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; thr.value = b.dataset.p === "pr" ? thr.pr : thr.cal; renderThreshold(); });
+  }
+  function renderThreshold() {
+    if (!D.scores) return;
+    const test = D.scores.filter((r) => r.category === thr.cat && r.split === "test");
+    const calib = D.scores.filter((r) => r.category === thr.cat && r.split === "calib");
+    const y = test.map((r) => r.label), s = test.map((r) => r.score);
+    thr.pr = bestThreshold(y, s, thr.budget);
+    thr.cal = calib.length ? quantileHigher(calib.map((r) => r.score), 1 - thr.budget) : null;
+    if (thr.value == null) thr.value = thr.pr;
+    const lo = Math.min(...s), hi = Math.max(...s);
+    Object.assign($("thrSlider"), { min: lo, max: hi, step: (hi - lo) / 400 });
+    $("thrSlider").value = thr.value;
+    $("thrV").textContent = thr.value.toFixed(3);
+    $("thrBudgetV").textContent = pct(thr.budget, 0);
+    const m = confusion(y, s, thr.value);
+    $("thrKpis").innerHTML = [
+      tile("Defects caught (recall)", pct(m.recall), `${m.tp} of ${m.pos}`),
+      tile("Good parts flagged (FPR)", pct(m.fpr), `${m.fp} of ${m.neg}`),
+      tile("Precision", pct(m.precision)),
+      tile("Within budget?", m.fpr <= thr.budget + 1e-12 ? "yes" : "no"),
+    ].join("");
+    const bins = { start: lo, end: hi, size: (hi - lo) / 30 };
+    const traces = [
+      { type: "histogram", x: s.filter((_, i) => !y[i]), name: "good parts", xbins: bins, marker: { color: series(0) }, opacity: 0.75 },
+      { type: "histogram", x: s.filter((_, i) => y[i]), name: "defective", xbins: bins, marker: { color: series(1) }, opacity: 0.75 },
+    ];
+    const marks = [["current", thr.value, "solid", 0.98], ["test-PR", thr.pr, "dash", 0.86], ["calibrated", thr.cal, "dot", 0.74]].filter((m) => m[1] != null);
+    const L = layout({ height: 340, barmode: "overlay", bargap: 0.04,
+      title: { text: `${thr.cat}: score distribution`, x: 0, font: { size: 15 } },
+      shapes: marks.map(([, x, dash]) => ({ type: "line", x0: x, x1: x, yref: "paper", y0: 0, y1: 1, line: { color: v("--ink"), dash, width: 1.5 } })),
+      annotations: marks.map(([label, x, , yy]) => ({ x, y: yy, yref: "paper", text: label, showarrow: false, xanchor: "left", xshift: 4, font: { size: 11, color: v("--ink") }, bgcolor: "rgba(127,127,127,0.12)" })),
+    });
+    L.margin.t = 70;
+    L.xaxis = { ...L.xaxis, title: { text: "image anomaly score" } };
+    L.yaxis = { ...L.yaxis, title: { text: "images" } };
+    plot("thrHist", traces, L);
+
+    const types = {};
+    test.filter((r) => r.label).forEach((r) => { (types[r.defect_type] ||= [0, 0]); types[r.defect_type][1]++; if (r.score >= thr.value) types[r.defect_type][0]++; });
+    const tt = Object.entries(types).map(([k, [c, n]]) => ({ k, r: c / n, n })).sort((a, b) => a.r - b.r);
+    const L2 = layout({ height: 60 + 36 * tt.length, margin: { l: 10, r: 16, t: 8, b: 10 } });
+    L2.xaxis = { ...L2.xaxis, range: [0, 1.18], tickformat: ".0%", title: { text: "share caught at this threshold" } };
+    plot("thrTypes", [{ type: "bar", orientation: "h", x: tt.map((t) => t.r), y: tt.map((t) => t.k),
+      marker: { color: series(1), cornerradius: 4 }, text: tt.map((t) => `${Math.round(t.r * 100)}% of ${t.n}`),
+      textposition: "outside", cliponaxis: false, hovertemplate: "%{y}: %{x:.0%} caught<extra></extra>" }], L2);
+  }
+
+  // ---------- clustering ----------------------------------------------------
+  $("cluKpis").innerHTML = [
+    tile("Mean ARI", clu.mean_ari != null ? clu.mean_ari.toFixed(3) : "–"),
+    tile("Mean purity", pct(clu.mean_purity)),
+    tile("Mean NMI", clu.mean_nmi != null ? clu.mean_nmi.toFixed(3) : "–"),
+  ].join("");
+  $("cluNote").innerHTML = `Primary setting: <code>${esc(ps.embedding)}</code> embeddings, KMeans with ${esc(ps.k_selection)} k. Chosen from the ablation below, which is scored against test labels; the transfer section is the label-clean check.`;
+  $("cluTable").innerHTML = D.clustering.per_category ? table([
+    ["category", "category"], ["n", "defects clustered"], ["n_true_subtypes", "true types"], ["n_clusters", "clusters"],
+    ["ari", "ARI", f3], ["purity", "purity", pct], ["nmi", "NMI", f3], ["matched_accuracy", "matched acc.", pct],
+  ], D.clustering.per_category) : "";
+  fillSelect($("cluCat"), cats, cats.includes("tile") ? "tile" : cats[0]);
+  $("cluCat").addEventListener("change", () => renderClusterCategory());
+
+  function renderAblation() {
+    const abl = clu.ablation_mean_over_categories || [];
+    if (!abl.length) return;
+    const settings = [["kmeans", "oracle", "KMeans, true k"], ["kmeans", "silhouette", "KMeans, label-free k"], ["hdbscan", "-", "HDBSCAN"]];
+    const order = abl.filter((a) => a.cluster_method === "kmeans" && a.k_selection === "oracle").sort((a, b) => a.ari - b.ari).map((a) => a.embedding);
+    const traces = settings.map(([m, k, label], i) => ({ type: "bar", orientation: "h", name: label, y: order,
+      x: order.map((e) => (abl.find((a) => a.embedding === e && a.cluster_method === m && a.k_selection === k) || {}).ari),
+      marker: { color: series(i), cornerradius: 4 }, hovertemplate: `%{y}<br>${label}: ARI %{x:.3f}<extra></extra>` })).reverse();
+    const L = layout({ height: 380, barmode: "group", bargap: 0.25, bargroupgap: 0.08, title: { text: "Embedding × clustering method (mean ARI over categories)", x: 0, font: { size: 15 } } });
+    L.margin.t = 70; L.legend.traceorder = "reversed";
+    L.xaxis = { ...L.xaxis, rangemode: "tozero" };
+    plot("ablChart", traces, L);
+  }
+  const SYMBOLS = ["circle", "square", "diamond", "triangle-up", "x", "star"];
+  function scatterTraces(pts, key) {
+    const vals = [...new Set(pts.map((p) => String(p[key])))].sort();
+    return vals.map((val, i) => {
+      const sub = pts.filter((p) => String(p[key]) === val);
+      return { type: "scatter", mode: "markers", name: key === "cluster" ? `cluster ${val}` : val,
+        x: sub.map((p) => p.x), y: sub.map((p) => p.y),
+        marker: { size: 10, color: series(i), symbol: SYMBOLS[i % SYMBOLS.length], line: { width: 1.5, color: "rgba(255,255,255,0.9)" } },
+        customdata: sub.map((p) => [p.defect_type, p.cluster, p.image]),
+        hovertemplate: "<b>%{customdata[0]}</b><br>cluster %{customdata[1]}<br>%{customdata[2]}<extra></extra>" };
+    });
+  }
+  function renderScatterPair(container, pts, title) {
+    const id = container + "-";
+    $(container).innerHTML = `<div class="two"><div class="chart" id="${id}a"></div><div class="chart" id="${id}b"></div></div><p class="muted">2-D UMAP projection, for display only. Hover a point to see the image.</p>`;
+    const L = (t) => { const l = layout({ height: 380, title: { text: t, x: 0, font: { size: 14 } } }); l.margin.t = 76; l.xaxis.visible = false; l.yaxis.visible = false; return l; };
+    plot(`${id}a`, scatterTraces(pts, "defect_type"), L(`${title}: true defect type`));
+    plot(`${id}b`, scatterTraces(pts, "cluster"), L(`${title}: predicted cluster`));
+  }
+  function contingency(id, key, title) {
+    const t = D.contingency[key]; if (!t) { $(id).innerHTML = ""; return; }
+    const seq = isDark() ? ["#191919", "#0e3d7e", "#1757ac", "#2370cd", "#338ced", "#6aabf1", "#9dc8f7"]
+      : ["#f4f8fe", "#cce3fd", "#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac", "#0e3d7e"];
+    const L = layout({ height: 80 + 42 * t.subtypes.length, title: { text: title, x: 0, font: { size: 14 } } });
+    L.yaxis = { ...L.yaxis, autorange: "reversed" };
+    const zmax = Math.max(...t.counts.flat());
+    plot(id, [{ type: "heatmap", z: t.counts, x: t.clusters.map((c) => (c === "-1" ? "noise" : `cluster ${c}`)), y: t.subtypes,
+      colorscale: seq.map((c, i) => [i / (seq.length - 1), c]), showscale: false, xgap: 2, ygap: 2,
+      text: t.counts.map((r) => r.map((c) => (c ? String(c) : ""))), texttemplate: "%{text}",
+      textfont: { color: t.counts.map((r) => r.map((c) => (c > 0.55 * zmax ? (isDark() ? "#0b0b0b" : "#ffffff") : v("--ink")))) },
+      hovertemplate: "%{y} → %{x}: %{z} images<extra></extra>" }], L);
+  }
+  function renderClusterCategory() {
+    const cat = $("cluCat").value;
+    const pts = (D.clusters || []).filter((p) => p.view === "in_distribution" && p.category === cat);
+    if (pts.length) renderScatterPair("cluView", pts, cat);
+    else {
+      const name = `clusters__${cat}_${ps.embedding}.webp`;
+      $("cluView").innerHTML = hasFig(name) ? `<img class="fig" loading="lazy" src="${figSrc(name)}" alt="${esc(cat)} clusters">` : "";
+    }
+    contingency("cluCont", cat, `${cat}: which true types land in which cluster`);
+  }
+
+  // ---------- transfer ------------------------------------------------------
+  function renderTransfer() {
+    if (!tr) { $("transfer").style.display = "none"; return; }
+    const sel = tr.selected_on_sources;
+    $("trProtocol").innerHTML = `<b>Protocol.</b> The embedding and PCA size were chosen using labels from ${tr.sources.map((s) => `<code>${esc(s)}</code>`).join(", ")} only, and the projection was fitted on their defects and frozen. <code>${esc(tr.held_out)}</code> got no retraining and none of its labels were used until scoring; the number of clusters was picked without labels.`;
+    $("trKpis").innerHTML = [
+      tile("ARI retention", pct(tr.ari_retention), `${tr.target.ari.toFixed(3)} vs. ${tr.source_mean_ari.toFixed(3)} on sources`),
+      tile("Purity retention", pct(tr.purity_retention), `${pct(tr.target.purity)} vs. ${pct(tr.source_mean_purity)}`),
+      tile(`${esc(tr.held_out)} image AUROC`, pct(tr.target_image_auroc)),
+      tile("Chosen on sources", esc(sel.embedding).replace("_", "_<wbr>"), `PCA ${sel.pca_dim}, ${esc(sel.k_selection)} k`),
+    ].join("");
+    const L = layout({ height: 320, barmode: "group", bargap: 0.35, bargroupgap: 0.03, title: { text: "Same frozen pipeline: sources vs. unseen category", x: 0, font: { size: 15 } } });
+    L.margin.t = 70; L.yaxis = { ...L.yaxis, range: [0, 1.1] };
+    plot("trChart", [
+      { type: "bar", name: "source categories (mean)", x: ["ARI", "purity"], y: [tr.source_mean_ari, tr.source_mean_purity], marker: { color: v("--ref"), cornerradius: 4 }, text: [tr.source_mean_ari.toFixed(3), pct(tr.source_mean_purity)], textposition: "outside" },
+      { type: "bar", name: `${tr.held_out} (unseen)`, x: ["ARI", "purity"], y: [tr.target.ari, tr.target.purity], marker: { color: series(0), cornerradius: 4 }, text: [tr.target.ari.toFixed(3), pct(tr.target.purity)], textposition: "outside" },
+    ], L);
+    const pts = (D.clusters || []).filter((p) => p.view === "transfer");
+    if (pts.length) renderScatterPair("trView", pts, tr.held_out);
+    else {
+      const name = `clusters__transfer_${tr.held_out}.webp`;
+      $("trView").innerHTML = hasFig(name) ? `<img class="fig" loading="lazy" src="${figSrc(name)}" alt="Transfer clusters">` : "";
+    }
+    contingency("trCont", `transfer_${tr.held_out}`, `${tr.held_out}: true types vs. clusters`);
+    const c = tr.context;
+    $("trContext").innerHTML = `Context: with the true number of types, <code>${esc(tr.held_out)}</code> ARI is ${c.target_oracle_k.ari.toFixed(3)}; fitting the projection on <code>${esc(tr.held_out)}</code> itself gives ${c.target_with_target_fitted_projection.ari.toFixed(3)}.`;
+  }
+
+  // ---------- dataset -------------------------------------------------------
+  const eda = (D.eda && D.eda.category_summary) || [];
+  $("edaTable").innerHTML = eda.length ? table([
+    ["category", "category"], ["category_type", "type"], ["n_train_good", "train (good)"], ["n_test_good", "test good"],
+    ["n_test_defect", "test defective"], ["n_defect_subtypes", "defect types"],
+  ], eda) : "";
+  $("edaSplit").src = figSrc("eda__split_counts.webp");
+  $("edaArea").src = figSrc("eda__defect_area.webp");
+  fillSelect($("edaCat"), cats, cats[0]);
+  const setSamples = () => { $("edaSamples").src = figSrc(`eda__samples_${$("edaCat").value}.webp`); };
+  $("edaCat").addEventListener("change", setSamples); setSamples();
+  $("foot").innerHTML = `Data generated ${esc(D.generated)} from <code>results/metrics/</code>. MVTec AD © MVTec Software GmbH, non-commercial research licence.`;
+
+  // ---------- go ------------------------------------------------------------
+  function renderCharts() {
+    renderDetection(); renderThreshold(); renderAblation(); renderClusterCategory(); renderTransfer();
+  }
+  setupThreshold();
+  if (window.Plotly) renderCharts();
+  else document.querySelectorAll(".chart").forEach((c) => { c.innerHTML = '<p class="muted">Charts need an internet connection (plotly.js from cdnjs).</p>'; c.style.minHeight = "0"; });
+})();
+</script>
+</body>
+</html>

@@ -12,6 +12,8 @@ product category the pipeline was never tuned on.
 > the project is the two layers that sit on top of detection: root-cause
 > clustering and cross-category transfer of that clustering.
 
+**Live dashboard:** [seri552003.github.io/visual_defect_rootcaus_clustering/](https://seri552003.github.io/visual_defect_rootcaus_clustering/) · interactive version: `streamlit run app/dashboard.py` ([details](#dashboard))
+
 ---
 
 ## Table of Contents
@@ -19,6 +21,7 @@ product category the pipeline was never tuned on.
 - [Why this project exists](#why-this-project-exists)
 - [What it does — three layers](#what-it-does--three-layers)
 - [Results](#results)
+- [Dashboard](#dashboard)
 - [Tech stack](#tech-stack)
 - [Project structure](#project-structure)
 - [Installation](#installation)
@@ -245,6 +248,49 @@ hold up on a held-out category — not the AUROC table. AUROC on MVTec AD is a
 
 ---
 
+## Dashboard
+
+Two front-ends show the pipeline working, both fed by small files written by
+`python -m src.dashboard_data` (the last step of `scripts/run_all.sh`):
+
+| | Static site (`docs/`) | Streamlit app (`app/`) |
+|---|---|---|
+| Where | GitHub Pages, no server | locally or Streamlit Community Cloud |
+| Pages | one scrolling page | Overview · Detection · Threshold explorer · Clustering · Transfer · Dataset |
+| Needs | a browser | `streamlit`, `plotly`, `pandas` (no PyTorch, no dataset) |
+
+What you can do in them:
+
+- **Detection** — this project's image/pixel AUROC next to published PatchCore, per
+  category, plus anomaly heatmaps with ground-truth outlines.
+- **Threshold explorer** — drag the threshold or the false-positive budget and watch
+  recall, FPR and precision move, see which defect types slip through, and compare the
+  test-PR threshold with the one calibrated on defect-free images only.
+- **Root-cause clustering** — the embedding ablation, per-category ARI/purity, a 2-D map
+  of caught defects coloured by true type vs. predicted cluster (hover for the image),
+  and the type × cluster contingency table.
+- **Transfer** — the held-out category's retention, with the same views.
+
+```bash
+# 1. Export (run on the machine that has results/cache/, i.e. where the pipeline ran;
+#    --no-cache exports metrics + figures only and turns the live slider off)
+python -m src.dashboard_data
+
+# 2a. Interactive app
+pip install -r app/requirements.txt
+streamlit run app/dashboard.py
+
+# 2b. Static site: open docs/index.html in a browser, or publish it (below)
+```
+
+- **GitHub Pages:** repository *Settings → Pages → Build and deployment → Deploy from a
+  branch*, branch `main`, folder `/docs`. The site appears at the link at the top of this
+  README a minute later and updates on every push.
+- **Streamlit Community Cloud:** *share.streamlit.io → Create app*, pick this repository,
+  branch `main`, main file `app/dashboard.py` (it installs `app/requirements.txt`).
+
+---
+
 ## Tech stack
 
 **No LLM or external API is used anywhere in this project.** This is a
@@ -259,10 +305,10 @@ pretrained convolutional backbone and unsupervised clustering.
 | Clustering & metrics            | scikit-learn (KMeans, HDBSCAN, PCA, ARI, NMI, silhouette), SciPy (connected components, Hungarian matching) |
 | Dimensionality reduction (viz)  | UMAP (falls back to scikit-learn t-SNE) |
 | Image I/O / data                | Pillow, NumPy, pandas |
-| Visualization                   | matplotlib |
+| Visualization                   | matplotlib, Plotly |
 | Experiment notebooks            | Jupyter |
-| Interactive demo                | Streamlit threshold explorer (`app/streamlit_demo.py`) |
-| Testing / CI                    | pytest (51 tests, synthetic data), flake8, black, GitHub Actions |
+| Dashboards                      | Streamlit + Plotly app (`app/`), static Plotly.js site for GitHub Pages (`docs/`) |
+| Testing / CI                    | pytest (56 tests, synthetic data), flake8, black, GitHub Actions |
 | Config management               | YAML with inheritance (`configs/`) |
 
 ## Project structure
@@ -286,6 +332,7 @@ visual_defect_rootcaus_clustering/
 ├── src/
 │   ├── pipeline.py                      # fit + score + cache one category
 │   ├── report.py                        # results/RESULTS.md + README results block
+│   ├── dashboard_data.py                # exports results/dashboard/ + docs/data.js for the dashboards
 │   ├── data/
 │   │   ├── download_mvtec.py            # safe extraction + validation vs. official counts
 │   │   ├── mvtec_index.py               # image index + ground-truth subtype labels
@@ -312,9 +359,12 @@ visual_defect_rootcaus_clustering/
 ├── scripts/
 │   ├── run_all.sh                       # everything, then regenerate the README results
 │   ├── run_baseline.sh / run_clustering.sh / run_transfer_experiment.sh
-├── results/                             # metrics/, figures/, cluster_reports/ (generated)
-├── tests/                               # 51 unit + end-to-end tests on synthetic data
-├── app/streamlit_demo.py
+├── results/                             # metrics/, figures/, cluster_reports/, dashboard/ (generated)
+├── tests/                               # 56 unit + end-to-end tests on synthetic data
+├── app/
+│   ├── dashboard.py                     # Streamlit entry point (multi-page)
+│   ├── common.py, views/                # shared helpers, one file per page
+├── docs/                                # static dashboard for GitHub Pages (index.html, data.js, assets/)
 └── .github/workflows/ci.yml
 ```
 
@@ -370,8 +420,9 @@ bash scripts/run_clustering.sh                               # Layer 2
 bash scripts/run_transfer_experiment.sh                      # held-out bottle
 python -m src.report --update-readme                         # tables -> README
 
-# Interactive threshold explorer
-streamlit run app/streamlit_demo.py
+# Dashboards (see the Dashboard section)
+python -m src.dashboard_data
+streamlit run app/dashboard.py
 
 # Tests
 pytest -q

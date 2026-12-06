@@ -17,7 +17,8 @@ matplotlib>=3.9
 jupyterlab>=4.2
 ipykernel>=6.29
 nbformat>=5.10
-streamlit>=1.37
+streamlit>=1.40          # dashboard: streamlit run app/dashboard.py
+plotly>=5.24
 
 # Config / utils
 PyYAML>=6.0

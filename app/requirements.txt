@@ -1,0 +1,6 @@
+# Dashboard-only dependencies (used by Streamlit Community Cloud, which reads the
+# requirements file next to the entry point). No PyTorch needed.
+streamlit>=1.40
+plotly>=5.20
+pandas>=2.0
+numpy>=1.26

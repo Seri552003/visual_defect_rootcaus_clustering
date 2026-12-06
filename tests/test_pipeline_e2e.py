@@ -88,3 +88,26 @@ def test_report_and_readme_update(synthetic_run, tmp_path):
     assert (
         "STALE_PLACEHOLDER" not in text and "Headline numbers" in text and text.endswith("outro\n")
     )
+
+
+def test_dashboard_export(synthetic_run, tmp_path):
+    from src import dashboard_data
+
+    results, _, _, _ = synthetic_run
+    docs = tmp_path / "docs"
+    data = dashboard_data.main(["--results", str(results), "--docs", str(docs)])
+
+    assert data["categories"] == CATS and data["transfer"]["held_out"] == "cat_c"
+    assert {"cat_a", "transfer_cat_c"} <= set(data["contingency"])
+    scores = {(r["category"], r["split"]) for r in data["scores"]}
+    assert {("cat_a", "test"), ("cat_a", "calib")} <= scores
+    assert {r["view"] for r in data["clusters"]} == {"in_distribution", "transfer"}
+    assert all("/" in r["image"] and "\\" not in r["image"] for r in data["scores"])
+
+    js = (docs / "data.js").read_text(encoding="utf-8")
+    prefix = "window.DASHBOARD = "
+    body = js[js.index(prefix) + len(prefix) :].rstrip().removesuffix(";")
+    parsed = json.loads(body)  # strict JSON: NaN would fail here
+    assert parsed["figures"] and all((docs / "assets" / f).exists() for f in parsed["figures"])
+    dash = json.loads((results / "dashboard" / "dashboard.json").read_text(encoding="utf-8"))
+    assert dash["detection"]["summary"]["categories"] == CATS
