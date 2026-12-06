@@ -49,7 +49,10 @@ def run_detection(
     out = cache_dir(cfg)
     test_path, calib_path = out / "test.npz", out / "calib.npz"
     if not force and test_path.exists() and calib_path.exists():
-        return Prediction.load(test_path), Prediction.load(calib_path)
+        try:
+            return Prediction.load(test_path), Prediction.load(calib_path)
+        except Exception as err:  # unreadable cache (e.g. from an older interrupted run)
+            print(f"[{category}] cached predictions unreadable ({err}); recomputing")
 
     set_seed(cfg.get("seed", 42))
     dcfg = cfg["data"]

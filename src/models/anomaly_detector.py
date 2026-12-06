@@ -29,6 +29,7 @@ Embedding modes (all D-dimensional, D = patch feature dim):
 from __future__ import annotations
 
 import math
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -62,8 +63,11 @@ class Prediction:
     def save(self, path: str | Path) -> None:
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
+        # Write to a temp file, then rename: a crash or power-off mid-save can
+        # never leave a truncated cache file behind.
+        tmp = path.with_name(path.stem + ".partial.npz")
         np.savez_compressed(
-            path,
+            tmp,
             image_scores=self.image_scores,
             anomaly_maps=self.anomaly_maps,
             masks=self.masks,
@@ -72,6 +76,7 @@ class Prediction:
             image_paths=self.image_paths.astype(str),
             **{f"emb_{k}": v for k, v in self.embeddings.items()},
         )
+        os.replace(tmp, path)
 
     @classmethod
     def load(cls, path: str | Path) -> "Prediction":

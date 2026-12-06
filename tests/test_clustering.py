@@ -118,3 +118,25 @@ def test_prediction_roundtrip(tmp_path):
     assert np.array_equal(back.embeddings["global"], pred.embeddings["global"])
     sub = back.subset(np.array([0, 2]))
     assert sub.labels.tolist() == [0, 1]
+
+
+def test_save_is_atomic_and_overwrites(tmp_path):
+    pred = _pred()
+    pred.save(tmp_path / "p.npz")
+    pred.save(tmp_path / "p.npz")  # overwrite in place
+    assert [p.name for p in tmp_path.iterdir()] == ["p.npz"]  # no leftover temp file
+
+
+def test_corrupt_cache_is_recomputed(tmp_path, monkeypatch):
+    from src import pipeline
+
+    cfg = {"category": "x", "paths": {"cache": str(tmp_path)}, "model": {"method": "patchcore"}}
+    out = pipeline.cache_dir(cfg)
+    out.mkdir(parents=True)
+    (out / "test.npz").write_bytes(b"truncated")
+    (out / "calib.npz").write_bytes(b"truncated")
+    monkeypatch.setattr(pipeline, "build_category_index", lambda *a: (_ for _ in ()).throw(
+        RuntimeError("recompute reached")))  # fmt: skip
+    cfg["data"] = {"root": "unused"}
+    with pytest.raises(RuntimeError, match="recompute reached"):
+        pipeline.run_detection(cfg, verbose=False)
