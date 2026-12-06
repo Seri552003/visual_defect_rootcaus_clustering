@@ -23,13 +23,8 @@ results/cache/
 *.pt
 *.pth
 *.ckpt
-results/metrics/*.json
-results/metrics/*.csv
-results/figures/**/*.png
-results/cluster_reports/**/*.png
-!results/metrics/.gitkeep
-!results/figures/.gitkeep
-!results/cluster_reports/.gitkeep
+# results/metrics, figures and cluster_reports are small and back the README
+# numbers, so they are committed; only the large prediction cache is ignored.
 
 # OS
 .DS_Store

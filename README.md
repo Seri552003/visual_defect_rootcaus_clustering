@@ -205,10 +205,38 @@ Contingency tables: `results/cluster_reports/`; projections: `results/figures/cl
 
 <!-- RESULTS:END -->
 
-Figures: PR/ROC curves in `results/figures/pr_curves/`, anomaly heatmaps in
-`results/figures/heatmaps/`, cluster projections (ground-truth subtype vs.
-predicted cluster) in `results/figures/clusters/`, contingency tables in
-`results/cluster_reports/`.
+### Figures
+
+**Operating point.** Image-level PR and ROC curves for all five categories; dots
+mark the threshold chosen at the 5% false-positive budget (dashed line). `screw`
+is the hardest category, with the lowest recall at the budget.
+
+![PR and ROC curves](results/figures/pr_curves/pr_roc_patchcore.png)
+
+**Localization.** `metal_nut` test defects: ground-truth outline (top) and
+PatchCore anomaly map (bottom). Flips light up the whole part; colour and
+scratch defects are localized.
+
+![metal_nut anomaly heatmaps](results/figures/heatmaps/metal_nut_patchcore.png)
+
+**Root-cause clustering.** `tile` defects coloured by ground-truth subtype (left)
+and by predicted cluster (right), `residual_topk` embeddings (ARI 0.94).
+
+![tile clusters](results/figures/clusters/tile_residual_topk.png)
+
+**Transfer to the unseen category.** `bottle`, clustered with the pipeline
+selected and fitted on the other four categories, with label-free k. It finds
+two groups: `contamination` separates cleanly, while `broken_large` and
+`broken_small` merge, a physically plausible merge of two sizes of the same
+failure.
+
+![bottle transfer clusters](results/figures/clusters/transfer_bottle.png)
+
+All figures: PR/ROC curves in `results/figures/pr_curves/`, anomaly heatmaps for
+every category in `results/figures/heatmaps/`, cluster projections in
+`results/figures/clusters/`, dataset overview in `results/figures/eda/`, and
+subtype-by-cluster contingency tables in `results/cluster_reports/`. The metric
+files behind every number are in `results/metrics/`.
 
 **Headline claim of this project:** the ARI/purity numbers, and how much they
 hold up on a held-out category — not the AUROC table. AUROC on MVTec AD is a
