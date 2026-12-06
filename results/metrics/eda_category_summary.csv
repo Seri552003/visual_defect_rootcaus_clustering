@@ -1,0 +1,6 @@
+category,category_type,n_train_good,n_test_good,n_test_defect,n_defect_subtypes,test_defect_ratio,min_subtype_size,max_subtype_size,subtype_imbalance
+screw,object,320,41,119,5,0.744,23,25,1.09
+metal_nut,object,220,22,93,4,0.809,22,25,1.14
+bottle,object,209,20,63,3,0.759,20,22,1.1
+carpet,texture,280,28,89,5,0.761,17,19,1.12
+tile,texture,230,33,84,5,0.718,15,18,1.2

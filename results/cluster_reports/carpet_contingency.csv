@@ -1,0 +1,6 @@
+defect_type,0,1,2,3,4
+color,0,11,0,1,7
+cut,16,0,1,0,0
+hole,2,0,14,0,1
+metal_contamination,10,0,3,1,2
+thread,2,0,1,12,4

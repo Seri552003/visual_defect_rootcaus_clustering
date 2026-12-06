@@ -1,0 +1,38 @@
+{
+  "categories": [
+    "screw",
+    "metal_nut",
+    "bottle",
+    "carpet",
+    "tile"
+  ],
+  "mean_image_auroc": 0.9869209467582966,
+  "mean_pixel_auroc": 0.9795065242358006,
+  "mean_aupro": 0.8938490504994864,
+  "mean_published_image_auroc": 0.991,
+  "mean_published_pixel_auroc": 0.982,
+  "fpr_budget": 0.05,
+  "overall_testpr_operating_point": {
+    "threshold": NaN,
+    "recall": 0.9486607142857143,
+    "fpr": 0.027777777777777776,
+    "precision": 0.9906759906759907,
+    "f1": 0.9692132269099202,
+    "tp": 425,
+    "fp": 4,
+    "tn": 140,
+    "fn": 23
+  },
+  "overall_calibrated_operating_point": {
+    "threshold": NaN,
+    "recall": 0.9776785714285714,
+    "fpr": 0.2152777777777778,
+    "precision": 0.9339019189765458,
+    "f1": 0.955288985823337,
+    "tp": 438,
+    "fp": 31,
+    "tn": 113,
+    "fn": 10
+  },
+  "published_reference": "Roth et al., CVPR 2022 (PatchCore, WRN-50, 224px)"
+}

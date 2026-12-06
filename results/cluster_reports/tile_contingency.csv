@@ -1,0 +1,6 @@
+defect_type,0,1,2,3,4
+crack,16,0,1,0,0
+glue_strip,0,0,18,0,0
+gray_stroke,0,0,0,14,0
+oil,0,18,0,0,0
+rough,0,0,0,1,14

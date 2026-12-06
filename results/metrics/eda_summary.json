@@ -1,0 +1,193 @@
+{
+  "dataset_root": "data\\mvtec_ad",
+  "categories": [
+    "screw",
+    "metal_nut",
+    "bottle",
+    "carpet",
+    "tile"
+  ],
+  "n_images": 1851,
+  "category_summary": [
+    {
+      "category": "screw",
+      "category_type": "object",
+      "n_train_good": 320,
+      "n_test_good": 41,
+      "n_test_defect": 119,
+      "n_defect_subtypes": 5,
+      "test_defect_ratio": 0.744,
+      "min_subtype_size": 23,
+      "max_subtype_size": 25,
+      "subtype_imbalance": 1.09
+    },
+    {
+      "category": "metal_nut",
+      "category_type": "object",
+      "n_train_good": 220,
+      "n_test_good": 22,
+      "n_test_defect": 93,
+      "n_defect_subtypes": 4,
+      "test_defect_ratio": 0.809,
+      "min_subtype_size": 22,
+      "max_subtype_size": 25,
+      "subtype_imbalance": 1.14
+    },
+    {
+      "category": "bottle",
+      "category_type": "object",
+      "n_train_good": 209,
+      "n_test_good": 20,
+      "n_test_defect": 63,
+      "n_defect_subtypes": 3,
+      "test_defect_ratio": 0.759,
+      "min_subtype_size": 20,
+      "max_subtype_size": 22,
+      "subtype_imbalance": 1.1
+    },
+    {
+      "category": "carpet",
+      "category_type": "texture",
+      "n_train_good": 280,
+      "n_test_good": 28,
+      "n_test_defect": 89,
+      "n_defect_subtypes": 5,
+      "test_defect_ratio": 0.761,
+      "min_subtype_size": 17,
+      "max_subtype_size": 19,
+      "subtype_imbalance": 1.12
+    },
+    {
+      "category": "tile",
+      "category_type": "texture",
+      "n_train_good": 230,
+      "n_test_good": 33,
+      "n_test_defect": 84,
+      "n_defect_subtypes": 5,
+      "test_defect_ratio": 0.718,
+      "min_subtype_size": 15,
+      "max_subtype_size": 18,
+      "subtype_imbalance": 1.2
+    }
+  ],
+  "resolutions": {
+    "screw": {
+      "resolutions": [
+        "1024x1024"
+      ],
+      "modes": [
+        "L"
+      ]
+    },
+    "metal_nut": {
+      "resolutions": [
+        "700x700"
+      ],
+      "modes": [
+        "RGB"
+      ]
+    },
+    "bottle": {
+      "resolutions": [
+        "900x900"
+      ],
+      "modes": [
+        "RGB"
+      ]
+    },
+    "carpet": {
+      "resolutions": [
+        "1024x1024"
+      ],
+      "modes": [
+        "RGB"
+      ]
+    },
+    "tile": {
+      "resolutions": [
+        "840x840"
+      ],
+      "modes": [
+        "RGB"
+      ]
+    }
+  },
+  "channel_stats": [
+    {
+      "category": "screw",
+      "n_images_sampled": 64,
+      "mean_r": 0.7263,
+      "std_r": 0.133,
+      "mean_g": 0.7263,
+      "std_g": 0.133,
+      "mean_b": 0.7263,
+      "std_b": 0.133
+    },
+    {
+      "category": "metal_nut",
+      "n_images_sampled": 64,
+      "mean_r": 0.2139,
+      "std_r": 0.1568,
+      "mean_g": 0.2364,
+      "std_g": 0.1807,
+      "mean_b": 0.2381,
+      "std_b": 0.1514
+    },
+    {
+      "category": "bottle",
+      "n_images_sampled": 64,
+      "mean_r": 0.5355,
+      "std_r": 0.3657,
+      "mean_g": 0.532,
+      "std_g": 0.3661,
+      "mean_b": 0.5483,
+      "std_b": 0.3493
+    },
+    {
+      "category": "carpet",
+      "n_images_sampled": 64,
+      "mean_r": 0.3627,
+      "std_r": 0.1177,
+      "mean_g": 0.35,
+      "std_g": 0.1164,
+      "mean_b": 0.3561,
+      "std_b": 0.1054
+    },
+    {
+      "category": "tile",
+      "n_images_sampled": 64,
+      "mean_r": 0.4578,
+      "std_r": 0.1177,
+      "mean_g": 0.4716,
+      "std_g": 0.13,
+      "mean_b": 0.4484,
+      "std_b": 0.1245
+    }
+  ],
+  "imagenet_mean": [
+    0.485,
+    0.456,
+    0.406
+  ],
+  "imagenet_std": [
+    0.229,
+    0.224,
+    0.225
+  ],
+  "median_defect_area_pct": {
+    "bottle": 5.718,
+    "carpet": 1.476,
+    "metal_nut": 3.671,
+    "screw": 0.288,
+    "tile": 7.93
+  },
+  "n_defects_missing_mask": 0,
+  "count_mismatches_vs_reference": [],
+  "reference_checked": [
+    "bottle",
+    "carpet",
+    "metal_nut",
+    "screw",
+    "tile"
+  ]
+}

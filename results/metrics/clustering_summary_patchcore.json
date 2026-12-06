@@ -1,0 +1,161 @@
+{
+  "primary_setting": {
+    "embedding": "residual_topk",
+    "cluster_method": "kmeans",
+    "k_selection": "oracle",
+    "flag_threshold": "calibrated"
+  },
+  "mean_ari": 0.6086813744053178,
+  "mean_purity": 0.7921550704300507,
+  "mean_nmi": 0.672565216953662,
+  "per_category": [
+    {
+      "category": "screw",
+      "n": 112,
+      "n_true_subtypes": 5,
+      "n_clusters": 5,
+      "ari": 0.5039161886678494,
+      "purity": 0.7232142857142857,
+      "nmi": 0.5844307710657016,
+      "matched_accuracy": 0.7142857142857143
+    },
+    {
+      "category": "metal_nut",
+      "n": 93,
+      "n_true_subtypes": 4,
+      "n_clusters": 4,
+      "ari": 0.7151341921291747,
+      "purity": 0.8817204301075269,
+      "nmi": 0.7459026885511372,
+      "matched_accuracy": 0.8817204301075269
+    },
+    {
+      "category": "bottle",
+      "n": 63,
+      "n_true_subtypes": 3,
+      "n_clusters": 3,
+      "ari": 0.48823240527369577,
+      "purity": 0.6984126984126984,
+      "nmi": 0.5823431030581665,
+      "matched_accuracy": 0.6984126984126984
+    },
+    {
+      "category": "carpet",
+      "n": 88,
+      "n_true_subtypes": 5,
+      "n_clusters": 5,
+      "ari": 0.3961958913426148,
+      "purity": 0.6818181818181818,
+      "nmi": 0.5074416073499317,
+      "matched_accuracy": 0.625
+    },
+    {
+      "category": "tile",
+      "n": 82,
+      "n_true_subtypes": 5,
+      "n_clusters": 5,
+      "ari": 0.9399281946132539,
+      "purity": 0.975609756097561,
+      "nmi": 0.9427079147433731,
+      "matched_accuracy": 0.975609756097561
+    }
+  ],
+  "ablation_mean_over_categories": [
+    {
+      "embedding": "residual_topk",
+      "cluster_method": "kmeans",
+      "k_selection": "oracle",
+      "ari": 0.6086813744053178,
+      "nmi": 0.672565216953662,
+      "purity": 0.7921550704300507
+    },
+    {
+      "embedding": "residual_topk",
+      "cluster_method": "kmeans",
+      "k_selection": "silhouette",
+      "ari": 0.5265945992335446,
+      "nmi": 0.6480876059246106,
+      "purity": 0.7376356858457566
+    },
+    {
+      "embedding": "topk_patches",
+      "cluster_method": "kmeans",
+      "k_selection": "oracle",
+      "ari": 0.48160950208984443,
+      "nmi": 0.5666555948164177,
+      "purity": 0.7244131349461798
+    },
+    {
+      "embedding": "topk_patches",
+      "cluster_method": "kmeans",
+      "k_selection": "silhouette",
+      "ari": 0.4231013547467876,
+      "nmi": 0.5665392709650675,
+      "purity": 0.6726783542971584
+    },
+    {
+      "embedding": "anomaly_weighted",
+      "cluster_method": "kmeans",
+      "k_selection": "oracle",
+      "ari": 0.3406920028176138,
+      "nmi": 0.422723131466454,
+      "purity": 0.6161696344131434
+    },
+    {
+      "embedding": "anomaly_weighted",
+      "cluster_method": "kmeans",
+      "k_selection": "silhouette",
+      "ari": 0.31110984870355374,
+      "nmi": 0.443458033933852,
+      "purity": 0.5920526638760313
+    },
+    {
+      "embedding": "residual_topk",
+      "cluster_method": "hdbscan",
+      "k_selection": "-",
+      "ari": 0.2572857180418602,
+      "nmi": 0.3957426740964784,
+      "purity": 0.5618531612630747
+    },
+    {
+      "embedding": "anomaly_weighted",
+      "cluster_method": "hdbscan",
+      "k_selection": "-",
+      "ari": 0.24202035885969267,
+      "nmi": 0.365477087520068,
+      "purity": 0.49277703129984796
+    },
+    {
+      "embedding": "global",
+      "cluster_method": "kmeans",
+      "k_selection": "oracle",
+      "ari": 0.21657360332003167,
+      "nmi": 0.3329468665218398,
+      "purity": 0.5245537594672134
+    },
+    {
+      "embedding": "topk_patches",
+      "cluster_method": "hdbscan",
+      "k_selection": "-",
+      "ari": 0.18712604537483474,
+      "nmi": 0.32896916921854114,
+      "purity": 0.49920148148905036
+    },
+    {
+      "embedding": "global",
+      "cluster_method": "kmeans",
+      "k_selection": "silhouette",
+      "ari": 0.1441915348085457,
+      "nmi": 0.27898426963609585,
+      "purity": 0.40651303412908446
+    },
+    {
+      "embedding": "global",
+      "cluster_method": "hdbscan",
+      "k_selection": "-",
+      "ari": 0.07817838658595366,
+      "nmi": 0.1907979716949563,
+      "purity": 0.3588843078418216
+    }
+  ]
+}

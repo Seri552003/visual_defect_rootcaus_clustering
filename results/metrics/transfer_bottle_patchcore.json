@@ -1,0 +1,185 @@
+{
+  "held_out": "bottle",
+  "sources": [
+    "screw",
+    "metal_nut",
+    "carpet",
+    "tile"
+  ],
+  "selected_on_sources": {
+    "embedding": "residual_topk",
+    "pca_dim": 32,
+    "k_selection": "silhouette"
+  },
+  "target_image_auroc": 1.0,
+  "target_calibrated_operating_point": {
+    "threshold": 0.7980672717094421,
+    "recall": 1.0,
+    "fpr": 0.15,
+    "precision": 0.9545454545454546,
+    "f1": 0.9767441860465117,
+    "tp": 63,
+    "fp": 3,
+    "tn": 17,
+    "fn": 0
+  },
+  "target_n_caught_defects": 63,
+  "target": {
+    "n": 63,
+    "n_true_subtypes": 3,
+    "n_clusters": 2,
+    "noise_fraction": 0.0,
+    "ari": 0.44785731126416445,
+    "nmi": 0.49248848456647737,
+    "purity": 0.6507936507936508,
+    "matched_accuracy": 0.6507936507936508
+  },
+  "source_mean_ari": 0.5925785023794293,
+  "source_mean_purity": 0.7937252640488281,
+  "source_per_category": [
+    {
+      "category": "screw",
+      "n": 112,
+      "n_true_subtypes": 5,
+      "n_clusters": 7,
+      "noise_fraction": 0.0,
+      "ari": 0.5106516253732457,
+      "nmi": 0.5749524837755139,
+      "purity": 0.75,
+      "matched_accuracy": 0.6696428571428571
+    },
+    {
+      "category": "metal_nut",
+      "n": 93,
+      "n_true_subtypes": 4,
+      "n_clusters": 7,
+      "noise_fraction": 0.0,
+      "ari": 0.5625199573205398,
+      "nmi": 0.6777833726765904,
+      "purity": 0.8924731182795699,
+      "matched_accuracy": 0.6236559139784946
+    },
+    {
+      "category": "carpet",
+      "n": 88,
+      "n_true_subtypes": 5,
+      "n_clusters": 3,
+      "noise_fraction": 0.0,
+      "ari": 0.35728599885589424,
+      "nmi": 0.5520036469755595,
+      "purity": 0.5568181818181818,
+      "matched_accuracy": 0.5568181818181818
+    },
+    {
+      "category": "tile",
+      "n": 82,
+      "n_true_subtypes": 5,
+      "n_clusters": 5,
+      "noise_fraction": 0.0,
+      "ari": 0.9398564279680375,
+      "nmi": 0.9427203924553702,
+      "purity": 0.975609756097561,
+      "matched_accuracy": 0.975609756097561
+    }
+  ],
+  "ari_retention": 0.7557771830497496,
+  "purity_retention": 0.8199230644038256,
+  "ari_drop_vs_sources": 0.14472119111526488,
+  "context": {
+    "target_oracle_k": {
+      "n": 63,
+      "n_true_subtypes": 3,
+      "n_clusters": 3,
+      "noise_fraction": 0.0,
+      "ari": 0.39596634787132784,
+      "nmi": 0.4282777706445613,
+      "purity": 0.6666666666666666,
+      "matched_accuracy": 0.6666666666666666
+    },
+    "source_mean_ari_oracle_k": 0.6844289581166032,
+    "target_with_target_fitted_projection": {
+      "n": 63,
+      "n_true_subtypes": 3,
+      "n_clusters": 2,
+      "noise_fraction": 0.0,
+      "ari": 0.5067402694497802,
+      "nmi": 0.6514125226415225,
+      "purity": 0.6666666666666666,
+      "matched_accuracy": 0.6666666666666666
+    }
+  },
+  "selection_grid": [
+    {
+      "embedding": "residual_topk",
+      "pca_dim": 32,
+      "source_mean_ari": 0.5925785023794293,
+      "source_mean_purity": 0.7937252640488281
+    },
+    {
+      "embedding": "topk_patches",
+      "pca_dim": 32,
+      "source_mean_ari": 0.46862085320772906,
+      "source_mean_purity": 0.7192430692504453
+    },
+    {
+      "embedding": "residual_topk",
+      "pca_dim": 16,
+      "source_mean_ari": 0.4675009469562841,
+      "source_mean_purity": 0.6675082637661316
+    },
+    {
+      "embedding": "topk_patches",
+      "pca_dim": 16,
+      "source_mean_ari": 0.46001756331022414,
+      "source_mean_purity": 0.6643553347059445
+    },
+    {
+      "embedding": "anomaly_weighted",
+      "pca_dim": 32,
+      "source_mean_ari": 0.33339788673834553,
+      "source_mean_purity": 0.556782099686309
+    },
+    {
+      "embedding": "residual_topk",
+      "pca_dim": 8,
+      "source_mean_ari": 0.3237720820968417,
+      "source_mean_purity": 0.48783808638253956
+    },
+    {
+      "embedding": "anomaly_weighted",
+      "pca_dim": 16,
+      "source_mean_ari": 0.31640881290513995,
+      "source_mean_purity": 0.5301300170128849
+    },
+    {
+      "embedding": "anomaly_weighted",
+      "pca_dim": 8,
+      "source_mean_ari": 0.2919267810428605,
+      "source_mean_purity": 0.4846754715583394
+    },
+    {
+      "embedding": "topk_patches",
+      "pca_dim": 8,
+      "source_mean_ari": 0.2706899354586727,
+      "source_mean_purity": 0.45413609796969356
+    },
+    {
+      "embedding": "global",
+      "pca_dim": 16,
+      "source_mean_ari": 0.12837602215208996,
+      "source_mean_purity": 0.3759488323438953
+    },
+    {
+      "embedding": "global",
+      "pca_dim": 32,
+      "source_mean_ari": 0.1257485720970012,
+      "source_mean_purity": 0.3692524037724667
+    },
+    {
+      "embedding": "global",
+      "pca_dim": 8,
+      "source_mean_ari": 0.10313491829898784,
+      "source_mean_purity": 0.3503608532498186
+    }
+  ]
+}
