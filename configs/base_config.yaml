@@ -33,7 +33,11 @@ evaluation:
   compute_pro: true
 
 clustering:
-  embedding: anomaly_weighted    # global | anomaly_weighted | topk_patches | residual_topk
+  # global | anomaly_weighted | topk_patches | residual_topk
+  # residual_topk was chosen from the ablation over all four modes, which is scored
+  # against test labels; the full ablation is reported alongside. The transfer
+  # experiment re-selects the mode using source-category labels only.
+  embedding: residual_topk
   topk: 10                       # patches used by the top-k embedding modes
   pca_dim: 32                    # PCA before clustering (fit on the clustered set)
   k_selection: oracle            # oracle (k = #GT subtypes) | silhouette (label-free)

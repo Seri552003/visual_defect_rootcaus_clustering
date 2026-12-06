@@ -107,9 +107,15 @@ def project_2d(x: np.ndarray, method: str = "tsne", seed: int = 42) -> np.ndarra
         return np.pad(x[:, :2], ((0, 0), (0, max(0, 2 - x.shape[1]))))
     if method == "umap":
         try:
+            import warnings
+
             import umap
 
-            return umap.UMAP(random_state=seed, n_neighbors=min(15, len(x) - 1)).fit_transform(x)
+            with warnings.catch_warnings():  # umap's version/parallelism notices
+                warnings.simplefilter("ignore", category=FutureWarning)
+                warnings.simplefilter("ignore", category=UserWarning)
+                reducer = umap.UMAP(random_state=seed, n_neighbors=min(15, len(x) - 1))
+                return reducer.fit_transform(x)
         except ImportError:
             method = "tsne"
     from sklearn.manifold import TSNE

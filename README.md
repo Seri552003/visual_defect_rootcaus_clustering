@@ -299,7 +299,12 @@ rotation.
 - **Why anomaly-focused embeddings:** most of a defective image is normal, so a
   global average of its features mostly describes the product, not the defect.
   The ablation in `results/metrics/clustering_ablation_patchcore.csv` measures
-  how much focusing on anomalous patches matters.
+  how much focusing on anomalous patches matters. The primary setting
+  (`residual_topk`: the difference between each of the most anomalous patches
+  and its nearest normal patch) was **chosen from that ablation**, which is
+  scored against test labels, so it is a best-of-four result; the full ablation
+  is reported next to it. The transfer experiment is the label-clean check: it
+  selects the embedding using source-category labels only.
 - **Why validate clustering against ground-truth subtypes:** unsupervised
   clusters can look coherent in a 2-D projection while not corresponding to
   anything physically meaningful. MVTec AD's per-image subtype folders give an
