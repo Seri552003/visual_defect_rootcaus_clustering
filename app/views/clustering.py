@@ -6,6 +6,8 @@ import streamlit as st
 
 from common import (
     cluster_scatter,
+    label_free_setting,
+    n_embeddings,
     contingency_fig,
     figure,
     load_csv,
@@ -28,14 +30,31 @@ st.caption(
     "types. ARI 0 = chance, 1 = identical grouping."
 )
 
+free = label_free_setting(summ)
+oracle = free is not None and setting.get("k_selection") == "oracle"
 c = st.columns(3)
-c[0].metric("Mean ARI", f"{summ.get('mean_ari', 0):.3f}")
-c[1].metric("Mean purity", pct(summ.get("mean_purity")))
-c[2].metric("Mean NMI", f"{summ.get('mean_nmi', 0):.3f}")
+if oracle:
+    c[0].metric("Mean ARI, label-free k", f"{free['ari']:.3f}", help="k chosen by silhouette")
+    c[1].metric("Mean ARI, true k given", f"{summ['mean_ari']:.3f}", help="Upper bound")
+    c[2].metric(
+        "Mean purity, label-free k",
+        pct(free["purity"]),
+        f"{pct(summ['mean_purity'])} with true k",
+        delta_color="off",
+        delta_arrow="off",
+    )
+else:
+    c[0].metric("Mean ARI", f"{summ.get('mean_ari', 0):.3f}")
+    c[1].metric("Mean purity", pct(summ.get("mean_purity")))
+    c[2].metric("Mean NMI", f"{summ.get('mean_nmi', 0):.3f}")
 st.caption(
     f"Primary setting: `{setting.get('embedding')}` embeddings, KMeans with "
-    f"{setting.get('k_selection')} k. Chosen from the ablation below (scored against "
-    "test labels); the transfer page shows the label-clean check."
+    f"{setting.get('k_selection')} k"
+    + (" (the true number of types: an upper bound)" if oracle else "")
+    + f". The embedding is the best of {n_embeddings(summ) or 'several'} in the ablation below, "
+    "which is scored against test labels, so these scores are optimistic; the transfer page "
+    "shows the label-clean check. With 15–25 images per type, differences of a few hundredths "
+    "are noise."
 )
 
 if len(abl):

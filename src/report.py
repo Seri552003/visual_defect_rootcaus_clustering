@@ -33,6 +33,19 @@ def _read_json(path: Path) -> dict | None:
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
+def label_free_setting(clu_sum: dict) -> dict | None:
+    """Ablation row for the primary embedding with KMeans and silhouette (label-free) k."""
+    emb = clu_sum.get("primary_setting", {}).get("embedding")
+    for a in clu_sum.get("ablation_mean_over_categories", []):
+        if (a["embedding"], a["cluster_method"], a["k_selection"]) == (
+            emb,
+            "kmeans",
+            "silhouette",
+        ):
+            return a
+    return None
+
+
 def build_markdown(results: Path, method: str = "patchcore") -> str:
     m = results / "metrics"
     det = m / f"detection_{method}.csv"
@@ -59,32 +72,84 @@ def build_markdown(results: Path, method: str = "patchcore") -> str:
         f"{_f(det_sum['mean_published_image_auroc'], pct=True)} | `src/evaluation/sota.py` |"
     )
     out.append(
-        f"| Overall recall @ {det_sum['fpr_budget']:.0%} FPR (threshold from test PR curve) | "
-        f"**{_f(ot['recall'], pct=True)}** (FPR {_f(ot['fpr'], pct=True)}) | "
+        f"| Overall recall, threshold calibrated on defect-free images only (deployable) | "
+        f"**{_f(oc['recall'], pct=True)}** at **{_f(oc['fpr'], pct=True)}** FPR | "
         f"`detection_{method}_summary.json` |"
     )
     out.append(
-        f"| Overall recall, threshold calibrated on held-out normals only | "
-        f"{_f(oc['recall'], pct=True)} (FPR {_f(oc['fpr'], pct=True)}) | "
+        f"| Overall recall at ≤{det_sum['fpr_budget']:.0%} FPR, threshold picked on the "
+        f"labelled test curve (benchmark view, optimistic) | "
+        f"{_f(ot['recall'], pct=True)} at {_f(ot['fpr'], pct=True)} FPR | "
         f"`detection_{method}_summary.json` |"
     )
+    n_embeddings = None
     if clu_sum and clu_sum.get("mean_ari") is not None:
         ps = clu_sum["primary_setting"]
-        out.append(
-            f"| Clustering vs. ground truth: mean ARI ({ps['embedding']}, KMeans "
-            f"{ps['k_selection']} k) | **{_f(clu_sum['mean_ari'])}** | "
-            f"`clustering_summary_{method}.json` |"
-        )
-        out.append(
-            f"| Clustering vs. ground truth: mean purity | "
-            f"**{_f(clu_sum['mean_purity'], pct=True)}** | `clustering_summary_{method}.json` |"
-        )
+        abl = clu_sum.get("ablation_mean_over_categories", [])
+        n_embeddings = len({a["embedding"] for a in abl}) or None
+        free = label_free_setting(clu_sum)
+        src = f"`clustering_summary_{method}.json` |"
+        if free and ps["k_selection"] == "oracle":
+            out.append(
+                f"| Clustering mean ARI vs. true defect types, k chosen without labels "
+                f"(silhouette) | **{_f(free['ari'])}** | {src}"
+            )
+            out.append(
+                f"| Clustering mean ARI with the true number of types given (upper bound) | "
+                f"{_f(clu_sum['mean_ari'])} | {src}"
+            )
+            out.append(
+                f"| Clustering mean purity, label-free k / true k | "
+                f"**{_f(free['purity'], pct=True)}** / {_f(clu_sum['mean_purity'], pct=True)} | "
+                f"{src}"
+            )
+        else:
+            out.append(
+                f"| Clustering mean ARI ({ps['embedding']}, KMeans {ps['k_selection']} k) | "
+                f"**{_f(clu_sum['mean_ari'])}** | {src}"
+            )
+            out.append(
+                f"| Clustering mean purity | **{_f(clu_sum['mean_purity'], pct=True)}** | {src}"
+            )
     for tp in transfers:
         t = json.loads(tp.read_text(encoding="utf-8"))
         out.append(
-            f"| Clustering ARI retention on unseen `{t['held_out']}` | "
+            f"| Clustering ARI retention on unseen `{t['held_out']}` (one held-out category) | "
             f"**{_f(t['ari_retention'], pct=True)}** | `{tp.name}` |"
         )
+    out += ["", "**Read these numbers with their caveats:**", ""]
+    out.append(
+        "- **Threshold.** The calibrated threshold is the deployable estimate: it catches more "
+        "defects but flags far more good parts than the 5% budget. The test-PR pair uses test "
+        "labels to place the threshold and is a benchmark number, not a deployment number."
+    )
+    if clu_sum and clu_sum.get("mean_ari") is not None:
+        best_of = f"best of {n_embeddings}" if n_embeddings else "best"
+        out.append(
+            f"- **Selection bias.** The embedding (`{clu_sum['primary_setting']['embedding']}`) "
+            f"is the {best_of} in an ablation scored against test labels, so in-distribution "
+            "clustering scores are optimistic. The transfer experiment re-selects it using "
+            "source-category labels only."
+        )
+        out.append(
+            "- **Upper bound.** Giving KMeans the true number of defect types is an upper-bound "
+            "setting; the label-free k row is what you get without that knowledge."
+        )
+    out.append(
+        "- **Small samples.** MVTec AD has 15–25 test images per defect type, so differences "
+        "of a few hundredths in ARI are noise."
+    )
+    if transfers:
+        out.append(
+            "- **One held-out category.** Transfer is shown on a single category: feasibility, "
+            "not a general guarantee. Rotating the held-out category across all five is future "
+            "work."
+        )
+    out.append(
+        "- **Clean labels.** MVTec defect types are curated and clear-cut; real factory defect "
+        "taxonomies are messier (mixed, overlapping, inconsistently labelled), which would "
+        "likely lower clustering agreement."
+    )
     out.append("")
 
     # ---- Layer 1 --------------------------------------------------------------
@@ -120,27 +185,27 @@ def build_markdown(results: Path, method: str = "patchcore") -> str:
     out += [
         f"### Layer 3 — Operating point at a {det_sum['fpr_budget']:.0%} false-positive budget",
         "",
-        "| Category | Recall (test-PR) | Precision (test-PR) | FPR (test-PR) | "
-        "Recall (calibrated) | FPR (calibrated) | AP |",
+        "| Category | Recall (calibrated) | FPR (calibrated) | Recall (test-PR) | "
+        "Precision (test-PR) | FPR (test-PR) | AP |",
         "|---|:---:|:---:|:---:|:---:|:---:|:---:|",
     ]
     for r in df.itertuples():
         out.append(
-            f"| {r.category} | {_f(r.testpr_recall, pct=True)} | "
-            f"{_f(r.testpr_precision, pct=True)} | {_f(r.testpr_fpr, pct=True)} | "
-            f"{_f(r.calib_recall, pct=True)} | {_f(r.calib_fpr, pct=True)} | "
-            f"{_f(r.average_precision)} |"
+            f"| {r.category} | {_f(r.calib_recall, pct=True)} | {_f(r.calib_fpr, pct=True)} | "
+            f"{_f(r.testpr_recall, pct=True)} | {_f(r.testpr_precision, pct=True)} | "
+            f"{_f(r.testpr_fpr, pct=True)} | {_f(r.average_precision)} |"
         )
     out.append(
-        f"| **overall (pooled)** | **{_f(ot['recall'], pct=True)}** | "
-        f"{_f(ot['precision'], pct=True)} | {_f(ot['fpr'], pct=True)} | "
-        f"{_f(oc['recall'], pct=True)} | {_f(oc['fpr'], pct=True)} | |"
+        f"| **overall (pooled)** | **{_f(oc['recall'], pct=True)}** | "
+        f"**{_f(oc['fpr'], pct=True)}** | {_f(ot['recall'], pct=True)} | "
+        f"{_f(ot['precision'], pct=True)} | {_f(ot['fpr'], pct=True)} | |"
     )
     out += [
         "",
-        "Test-PR = threshold picked on the labelled test PR/ROC curve (benchmark view, "
-        "optimistic). Calibrated = threshold set from held-out defect-free training images only "
-        "(what a deployment can do). PR curves: `results/figures/pr_curves/`.",
+        "Calibrated = threshold set from held-out defect-free training images only (what a "
+        "deployment can do; the deployable estimate). Test-PR = threshold picked on the "
+        "labelled test PR/ROC curve (benchmark view, optimistic because it uses test labels). "
+        "PR curves: `results/figures/pr_curves/`.",
         "",
     ]
 
@@ -164,6 +229,14 @@ def build_markdown(results: Path, method: str = "patchcore") -> str:
             f"| **mean** | | | | **{_f(c.ari.mean())}** | {_f(c.nmi.mean())} | "
             f"**{_f(c.purity.mean(), pct=True)}** | {_f(c.matched_accuracy.mean(), pct=True)} |"
         )
+        free = label_free_setting(clu_sum) if clu_sum else None
+        if free and clu_sum["primary_setting"]["k_selection"] == "oracle":
+            out += [
+                "",
+                "This table gives KMeans the true number of defect types (upper bound). Choosing "
+                f"k by silhouette instead, without labels, gives mean ARI {_f(free['ari'])} and "
+                f"purity {_f(free['purity'], pct=True)}.",
+            ]
         if clu_sum:
             out += [
                 "",

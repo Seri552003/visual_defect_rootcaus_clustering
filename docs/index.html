@@ -123,8 +123,8 @@
     <div class="steps">
       <div><b>1 · Detect</b>PatchCore keeps a coreset of patch features from defect-free images and
         scores each test patch by its distance to the nearest one. Highest patch distance = image score.</div>
-      <div><b>2 · Choose a threshold</b>The full PR/ROC curve is swept and the threshold set at a 5%
-        false-positive budget on good parts, the number a QC line actually runs on.</div>
+      <div><b>2 · Choose a threshold</b>The full PR/ROC curve is swept for a 5% false-positive budget on good parts. The
+        deployable threshold is set from defect-free images only; a test-label threshold is shown for benchmark comparison.</div>
       <div><b>3 · Group by root cause</b>For each caught defect, its most anomalous patches minus their
         nearest normal patches form an embedding, clustered with KMeans or HDBSCAN.</div>
       <div><b>4 · Validate &amp; transfer</b>Clusters are scored against the dataset's defect-type
@@ -154,7 +154,7 @@
 
   <section id="threshold">
     <h2>2 · Threshold explorer</h2>
-    <p class="muted">Each image is flagged when its anomaly score is at or above the threshold.</p>
+    <p class="muted">Each image is flagged when its anomaly score is at or above the threshold. The slider starts at the deployable threshold, set from defect-free images only.</p>
     <div id="thrBody"></div>
   </section>
 
@@ -249,18 +249,26 @@
   const op = det.overall_testpr_operating_point, cal = det.overall_calibrated_operating_point;
 
   // ---------- static content ------------------------------------------------
+  const ps = clu.primary_setting || {};
+  const ablRows = clu.ablation_mean_over_categories || [];
+  const free = ablRows.find((a) => a.embedding === ps.embedding && a.cluster_method === "kmeans" && a.k_selection === "silhouette");
+  const nEmb = new Set(ablRows.map((a) => a.embedding)).size;
+  const oracle = ps.k_selection === "oracle" && free;
   $("kpis").innerHTML = [
     tile("Image AUROC, mean of 5", pct(det.mean_image_auroc), `published PatchCore ${pct(det.mean_published_image_auroc)}`),
-    tile(`Recall at ≤${pct(det.fpr_budget, 0)} false positives`, pct(op.recall), `actual FPR ${pct(op.fpr)}`),
-    tile("Clustering ARI vs. true types", clu.mean_ari != null ? clu.mean_ari.toFixed(2) : "–", "0 = chance, 1 = perfect"),
-    tile("Cluster purity", pct(clu.mean_purity)),
-    tr ? tile(`ARI retained on unseen ${esc(tr.held_out)}`, pct(tr.ari_retention), "no retraining, no labels") : "",
+    tile("Recall, deployable threshold", pct(cal.recall), `at ${pct(cal.fpr)} false positives (test-label threshold: ${pct(op.recall)} at ${pct(op.fpr)})`),
+    oracle ? tile("Clustering ARI, k chosen without labels", free.ari.toFixed(2), `${clu.mean_ari.toFixed(2)} if the true number of types is given (upper bound)`)
+      : tile("Clustering ARI vs. true types", clu.mean_ari != null ? clu.mean_ari.toFixed(2) : "–", "0 = chance, 1 = perfect"),
+    oracle ? tile("Cluster purity, label-free k", pct(free.purity), `${pct(clu.mean_purity)} with the true k`) : tile("Cluster purity", pct(clu.mean_purity)),
+    tr ? tile(`ARI retained on unseen ${esc(tr.held_out)}`, pct(tr.ari_retention), "one held-out category; no retraining, no labels") : "",
   ].join("");
-  const ps = clu.primary_setting || {};
   $("caveats").innerHTML = [
-    `The ${pct(op.recall)} recall uses a threshold picked on the labelled test curve. Set from defect-free images alone it gave ${pct(cal.recall)} recall but ${pct(cal.fpr)} false positives: a real deployment gap.`,
-    `The clustering setting (<code>${esc(ps.embedding || "?")}</code>, true number of types) is the best of an ablation scored against test labels. The transfer test is the label-clean check: it chose the same embedding using source labels only.`,
-    "One held-out category shows feasibility, not a guarantee.",
+    `<b>Threshold.</b> Set from defect-free images alone (what a deployment can do), the threshold catches ${pct(cal.recall)} of defects but flags ${pct(cal.fpr)} of good parts, far over the ${pct(det.fpr_budget, 0)} budget. The ${pct(op.recall)} at ${pct(op.fpr)} pair places the threshold using test labels: a benchmark number, not a deployment number.`,
+    `<b>Selection bias.</b> The embedding (<code>${esc(ps.embedding || "?")}</code>) is the best of ${nEmb || "several"} in an ablation scored against test labels, so in-distribution clustering scores are optimistic. The transfer test re-selects it using source-category labels only.`,
+    `<b>Upper bound.</b> Giving KMeans the true number of defect types is an upper-bound setting; the label-free k numbers are what you get without that knowledge.`,
+    `<b>Small samples.</b> MVTec AD has 15–25 test images per defect type, so differences of a few hundredths in ARI are noise.`,
+    `<b>One held-out category.</b> Transfer shows feasibility, not a general guarantee. Rotating the held-out category across all five is future work.`,
+    `<b>Clean labels.</b> MVTec defect types are curated and clear-cut; real factory taxonomies are messier (mixed, overlapping, inconsistently labelled), which would likely lower clustering agreement.`,
   ].map((t) => `<li>${t}</li>`).join("");
 
   $("detRef").textContent = `Compared with ${det.published_reference}.`;
@@ -324,8 +332,8 @@
     if (!D.scores) {
       $("thrBody").innerHTML = `<p class="note">Per-image scores have not been exported yet, so the live slider is off. Showing the curves and chosen operating points.</p>
         ${hasFig(`pr_curves__pr_roc_${D.method}.webp`) ? `<img class="fig" src="${figSrc(`pr_curves__pr_roc_${D.method}.webp`)}" alt="PR and ROC curves">` : ""}
-        <div class="tablewrap">${table([["category", "category"], ["testpr_recall", "recall (test-PR)", pct],
-          ["testpr_fpr", "FPR (test-PR)", pct], ["calib_recall", "recall (calibrated)", pct], ["calib_fpr", "FPR (calibrated)", pct]], rows)}</div>`;
+        <div class="tablewrap">${table([["category", "category"], ["calib_recall", "recall (calibrated, deployable)", pct], ["calib_fpr", "FPR (calibrated)", pct],
+          ["testpr_recall", "recall (test-PR)", pct], ["testpr_fpr", "FPR (test-PR)", pct]], rows)}</div>`;
       return;
     }
     $("thrBody").innerHTML = `
@@ -336,8 +344,8 @@
       <div class="controls">
         <label>Threshold: <b id="thrV"></b><input type="range" id="thrSlider"></label>
         <div class="seg" role="group" aria-label="Reset threshold" id="thrPreset">
-          <button type="button" data-p="pr" aria-pressed="false">Test-PR threshold</button>
-          <button type="button" data-p="cal" aria-pressed="false">Calibrated on normals</button>
+          <button type="button" data-p="cal" aria-pressed="false">Calibrated on normals (deployable)</button>
+          <button type="button" data-p="pr" aria-pressed="false">Test-PR threshold (uses test labels)</button>
         </div>
       </div>
       <div class="tiles" id="thrKpis"></div>
@@ -358,7 +366,7 @@
     const y = test.map((r) => r.label), s = test.map((r) => r.score);
     thr.pr = bestThreshold(y, s, thr.budget);
     thr.cal = calib.length ? quantileHigher(calib.map((r) => r.score), 1 - thr.budget) : null;
-    if (thr.value == null) thr.value = thr.pr;
+    if (thr.value == null) thr.value = thr.cal ?? thr.pr;
     const lo = Math.min(...s), hi = Math.max(...s);
     Object.assign($("thrSlider"), { min: lo, max: hi, step: (hi - lo) / 400 });
     $("thrSlider").value = thr.value;
@@ -399,11 +407,17 @@
 
   // ---------- clustering ----------------------------------------------------
   $("cluKpis").innerHTML = [
-    tile("Mean ARI", clu.mean_ari != null ? clu.mean_ari.toFixed(3) : "–"),
-    tile("Mean purity", pct(clu.mean_purity)),
-    tile("Mean NMI", clu.mean_nmi != null ? clu.mean_nmi.toFixed(3) : "–"),
+    ...(oracle ? [
+      tile("Mean ARI, label-free k", free.ari.toFixed(3), "k chosen by silhouette"),
+      tile("Mean ARI, true k given", clu.mean_ari.toFixed(3), "upper bound"),
+      tile("Mean purity", pct(free.purity), `${pct(clu.mean_purity)} with the true k`),
+    ] : [
+      tile("Mean ARI", clu.mean_ari != null ? clu.mean_ari.toFixed(3) : "–"),
+      tile("Mean purity", pct(clu.mean_purity)),
+      tile("Mean NMI", clu.mean_nmi != null ? clu.mean_nmi.toFixed(3) : "–"),
+    ]),
   ].join("");
-  $("cluNote").innerHTML = `Primary setting: <code>${esc(ps.embedding)}</code> embeddings, KMeans with ${esc(ps.k_selection)} k. Chosen from the ablation below, which is scored against test labels; the transfer section is the label-clean check.`;
+  $("cluNote").innerHTML = `Primary setting: <code>${esc(ps.embedding)}</code> embeddings, KMeans with ${esc(ps.k_selection)} k. ${oracle ? "The table and maps below use the true number of types (upper bound). " : ""}The embedding is the best of ${nEmb || "several"} in the ablation below, which is scored against test labels, so these scores are optimistic; the transfer section is the label-clean check. With 15–25 images per type, differences of a few hundredths are noise.`;
   $("cluTable").innerHTML = D.clustering.per_category ? table([
     ["category", "category"], ["n", "defects clustered"], ["n_true_subtypes", "true types"], ["n_clusters", "clusters"],
     ["ari", "ARI", f3], ["purity", "purity", pct], ["nmi", "NMI", f3], ["matched_accuracy", "matched acc.", pct],

@@ -124,6 +124,39 @@ def pct(x, digits: int = 1) -> str:
     return "–" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x * 100:.{digits}f}%"
 
 
+def label_free_setting(summary: dict) -> dict | None:
+    """Ablation row for the primary embedding with KMeans and silhouette (label-free) k."""
+    emb = summary.get("primary_setting", {}).get("embedding")
+    for a in summary.get("ablation_mean_over_categories") or []:
+        if (a["embedding"], a["cluster_method"], a["k_selection"]) == (emb, "kmeans", "silhouette"):
+            return a
+    return None
+
+
+def n_embeddings(summary: dict) -> int:
+    return len({a["embedding"] for a in summary.get("ablation_mean_over_categories") or []})
+
+
+CAVEATS = (
+    "- **Threshold.** Set from defect-free images alone (what a deployment can do), the "
+    "threshold catches {cal_recall} of defects but flags {cal_fpr} of good parts, far over the "
+    "{budget} budget. The {pr_recall} at {pr_fpr} pair places the threshold using test labels: "
+    "a benchmark number, not a deployment number.\n"
+    "- **Selection bias.** The embedding (`{embedding}`) is the best of {n_emb} in an ablation "
+    "scored against test labels, so in-distribution clustering scores are optimistic. The "
+    "transfer test re-selects it using source-category labels only.\n"
+    "- **Upper bound.** Giving KMeans the true number of defect types is an upper-bound "
+    "setting; the label-free k numbers are what you get without that knowledge.\n"
+    "- **Small samples.** MVTec AD has 15–25 test images per defect type, so differences of a "
+    "few hundredths in ARI are noise.\n"
+    "- **One held-out category.** Transfer shows feasibility, not a general guarantee. "
+    "Rotating the held-out category across all five is future work.\n"
+    "- **Clean labels.** MVTec defect types are curated and clear-cut; real factory taxonomies "
+    "are messier (mixed, overlapping, inconsistently labelled), which would likely lower "
+    "clustering agreement."
+)
+
+
 def contingency_fig(table: dict, title: str = "") -> go.Figure:
     counts = np.array(table["counts"])
     fig = go.Figure(

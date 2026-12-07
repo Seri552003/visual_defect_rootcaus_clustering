@@ -85,12 +85,12 @@ t_cal = float(np.quantile(calib["score"], 1 - budget, method="higher")) if len(c
 lo, hi = float(s.min()), float(s.max())
 preset = st.radio(
     "Start from",
-    ["Test-PR threshold", "Calibrated on normals"],
+    ["Calibrated on normals (deployable)", "Test-PR threshold (uses test labels)"],
     horizontal=True,
-    help="Test-PR uses test labels (benchmark view). Calibrated uses only held-out "
-    "defect-free training images (what a deployment can do).",
+    help="Calibrated uses only held-out defect-free training images (what a deployment can "
+    "do). Test-PR places the threshold using test labels (benchmark view, optimistic).",
 )
-start = t_pr if preset == "Test-PR threshold" or t_cal is None else t_cal
+start = t_cal if preset.startswith("Calibrated") and t_cal is not None else t_pr
 thr = st.slider(
     "Threshold",
     lo,

@@ -138,11 +138,21 @@ was never tuned on? `bottle` is held out:
 |---|:---:|---|
 | Mean image AUROC, 5 categories (patchcore) | **98.7%** | `detection_patchcore_summary.json` |
 | Published PatchCore mean image AUROC, same categories | 99.1% | `src/evaluation/sota.py` |
-| Overall recall @ 5% FPR (threshold from test PR curve) | **94.9%** (FPR 2.8%) | `detection_patchcore_summary.json` |
-| Overall recall, threshold calibrated on held-out normals only | 97.8% (FPR 21.5%) | `detection_patchcore_summary.json` |
-| Clustering vs. ground truth: mean ARI (residual_topk, KMeans oracle k) | **0.609** | `clustering_summary_patchcore.json` |
-| Clustering vs. ground truth: mean purity | **79.2%** | `clustering_summary_patchcore.json` |
-| Clustering ARI retention on unseen `bottle` | **75.6%** | `transfer_bottle_patchcore.json` |
+| Overall recall, threshold calibrated on defect-free images only (deployable) | **97.8%** at **21.5%** FPR | `detection_patchcore_summary.json` |
+| Overall recall at ≤5% FPR, threshold picked on the labelled test curve (benchmark view, optimistic) | 94.9% at 2.8% FPR | `detection_patchcore_summary.json` |
+| Clustering mean ARI vs. true defect types, k chosen without labels (silhouette) | **0.527** | `clustering_summary_patchcore.json` |
+| Clustering mean ARI with the true number of types given (upper bound) | 0.609 | `clustering_summary_patchcore.json` |
+| Clustering mean purity, label-free k / true k | **73.8%** / 79.2% | `clustering_summary_patchcore.json` |
+| Clustering ARI retention on unseen `bottle` (one held-out category) | **75.6%** | `transfer_bottle_patchcore.json` |
+
+**Read these numbers with their caveats:**
+
+- **Threshold.** The calibrated threshold is the deployable estimate: it catches more defects but flags far more good parts than the 5% budget. The test-PR pair uses test labels to place the threshold and is a benchmark number, not a deployment number.
+- **Selection bias.** The embedding (`residual_topk`) is the best of 4 in an ablation scored against test labels, so in-distribution clustering scores are optimistic. The transfer experiment re-selects it using source-category labels only.
+- **Upper bound.** Giving KMeans the true number of defect types is an upper-bound setting; the label-free k row is what you get without that knowledge.
+- **Small samples.** MVTec AD has 15–25 test images per defect type, so differences of a few hundredths in ARI are noise.
+- **One held-out category.** Transfer is shown on a single category: feasibility, not a general guarantee. Rotating the held-out category across all five is future work.
+- **Clean labels.** MVTec defect types are curated and clear-cut; real factory defect taxonomies are messier (mixed, overlapping, inconsistently labelled), which would likely lower clustering agreement.
 
 ### Layer 1 — Detection vs. published PatchCore
 
@@ -159,16 +169,16 @@ _Reference: Roth et al., CVPR 2022 (PatchCore, WRN-50, 224px)._
 
 ### Layer 3 — Operating point at a 5% false-positive budget
 
-| Category | Recall (test-PR) | Precision (test-PR) | FPR (test-PR) | Recall (calibrated) | FPR (calibrated) | AP |
+| Category | Recall (calibrated) | FPR (calibrated) | Recall (test-PR) | Precision (test-PR) | FPR (test-PR) | AP |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|
-| screw | 85.7% | 98.1% | 4.9% | 94.1% | 29.3% | 0.988 |
-| metal_nut | 100.0% | 98.9% | 4.5% | 100.0% | 18.2% | 1.000 |
-| bottle | 100.0% | 100.0% | 0.0% | 100.0% | 15.0% | 1.000 |
-| carpet | 95.5% | 98.8% | 3.6% | 98.9% | 35.7% | 0.997 |
-| tile | 97.6% | 100.0% | 0.0% | 97.6% | 6.1% | 0.995 |
-| **overall (pooled)** | **94.9%** | 99.1% | 2.8% | 97.8% | 21.5% | |
+| screw | 94.1% | 29.3% | 85.7% | 98.1% | 4.9% | 0.988 |
+| metal_nut | 100.0% | 18.2% | 100.0% | 98.9% | 4.5% | 1.000 |
+| bottle | 100.0% | 15.0% | 100.0% | 100.0% | 0.0% | 1.000 |
+| carpet | 98.9% | 35.7% | 95.5% | 98.8% | 3.6% | 0.997 |
+| tile | 97.6% | 6.1% | 97.6% | 100.0% | 0.0% | 0.995 |
+| **overall (pooled)** | **97.8%** | **21.5%** | 94.9% | 99.1% | 2.8% | |
 
-Test-PR = threshold picked on the labelled test PR/ROC curve (benchmark view, optimistic). Calibrated = threshold set from held-out defect-free training images only (what a deployment can do). PR curves: `results/figures/pr_curves/`.
+Calibrated = threshold set from held-out defect-free training images only (what a deployment can do; the deployable estimate). Test-PR = threshold picked on the labelled test PR/ROC curve (benchmark view, optimistic because it uses test labels). PR curves: `results/figures/pr_curves/`.
 
 ### Layer 2 — Root-cause clustering vs. ground-truth subtypes
 
@@ -180,6 +190,8 @@ Test-PR = threshold picked on the labelled test PR/ROC curve (benchmark view, op
 | carpet | 88/89 | 5 | 5 | 0.396 | 0.507 | 68.2% | 62.5% |
 | tile | 82/84 | 5 | 5 | 0.940 | 0.943 | 97.6% | 97.6% |
 | **mean** | | | | **0.609** | 0.673 | **79.2%** | 77.9% |
+
+This table gives KMeans the true number of defect types (upper bound). Choosing k by silhouette instead, without labels, gives mean ARI 0.527 and purity 73.8%.
 
 Ablation (mean over categories, top 5 settings):
 
@@ -487,8 +499,8 @@ rotation.
 - MVTec AD has only ~15–25 test images per subtype, so per-category ARI has
   real variance; treat differences of a few hundredths as noise.
 - Cross-category transfer is evaluated on a **single** held-out category by
-  default. It demonstrates feasibility, not a general guarantee; rotate
-  `--held-out` across categories for a distribution.
+  default. It demonstrates feasibility, not a general guarantee. Rotating
+  `--held-out` across all five categories is future work (the code supports it).
 - MVTec AD defect subtypes are curated and clean-cut; real production defect
   taxonomies are messier (mixed/co-occurring defects), which would likely lower
   clustering agreement.
@@ -504,7 +516,7 @@ rotation.
 | 5 | Layer 2 — root-cause clustering | defect embeddings (4 modes), KMeans / HDBSCAN, silhouette k |
 | 6 | Cluster validation | ARI / NMI / purity / matched accuracy, contingency reports, ablation |
 | 7 | Layer 3 + transfer | PR curves, operating points (test-PR + calibrated), held-out `bottle` |
-| 8 | Visualization, write-up, polish | figures, notebooks 02–04, Streamlit app, auto-generated results, 51 tests |
+| 8 | Visualization, write-up, polish | figures, notebooks 02–04, Streamlit app, auto-generated results, 56 tests |
 
 ## Future work
 
@@ -512,6 +524,9 @@ rotation.
   transfer retention rather than a single data point.
 - Compare KMeans/HDBSCAN against a supervised few-shot classifier on the same
   embeddings, as an upper-bound reference.
+- Evaluate on real factory data, whose defect taxonomies are messier than MVTec's
+  (mixed, overlapping, inconsistently labelled defects), and measure how much
+  clustering agreement drops.
 - Cluster on pixel-level anomaly-map shape descriptors as well as features, to
   help texture categories where subtypes differ mainly in shape.
 

@@ -2,13 +2,16 @@
 
 import streamlit as st
 
-from common import pct, require_data
+from common import CAVEATS, label_free_setting, n_embeddings, pct, require_data
 
 data = require_data()
 det = data["detection"]["summary"]
 clu = data["clustering"]["summary"]
 tr = data["transfer"]
 op = det["overall_testpr_operating_point"]
+cal = det["overall_calibrated_operating_point"]
+free = label_free_setting(clu)
+oracle = free is not None and clu.get("primary_setting", {}).get("k_selection") == "oracle"
 
 st.title("Visual defect detection with root-cause clustering")
 st.markdown(
@@ -25,21 +28,45 @@ c[0].metric(
     help=f"Published PatchCore on the same categories: {pct(det['mean_published_image_auroc'])}",
 )
 c[1].metric(
-    f"Recall at ≤{det['fpr_budget']:.0%} false positives",
-    pct(op["recall"]),
-    help=f"Pooled over categories; actual FPR {pct(op['fpr'])}. Threshold picked on the "
-    "test PR curve.",
+    "Recall, deployable threshold",
+    pct(cal["recall"]),
+    f"at {pct(cal['fpr'])} false positives",
+    delta_color="off",
+    delta_arrow="off",
+    help="Threshold set from defect-free images only, pooled over categories. With a "
+    f"threshold placed using test labels: {pct(op['recall'])} recall at {pct(op['fpr'])} FPR "
+    "(benchmark view, optimistic).",
 )
-c[2].metric(
-    "Clustering ARI vs. true defect types",
-    f"{clu.get('mean_ari', 0):.2f}",
-    help="Adjusted Rand Index: 0 = chance, 1 = perfect agreement.",
-)
-c[3].metric("Cluster purity", pct(clu.get("mean_purity")))
+if oracle:
+    c[2].metric(
+        "Clustering ARI, k chosen without labels",
+        f"{free['ari']:.2f}",
+        f"{clu['mean_ari']:.2f} with true k (upper bound)",
+        delta_color="off",
+        delta_arrow="off",
+        help="Adjusted Rand Index vs. true defect types: 0 = chance, 1 = perfect agreement.",
+    )
+    c[3].metric(
+        "Cluster purity, label-free k",
+        pct(free["purity"]),
+        f"{pct(clu['mean_purity'])} with true k",
+        delta_color="off",
+        delta_arrow="off",
+    )
+else:
+    c[2].metric(
+        "Clustering ARI vs. true defect types",
+        f"{clu.get('mean_ari', 0):.2f}",
+        help="Adjusted Rand Index: 0 = chance, 1 = perfect agreement.",
+    )
+    c[3].metric("Cluster purity", pct(clu.get("mean_purity")))
 if tr:
     c[4].metric(
         f"ARI retained on unseen `{tr['held_out']}`",
         pct(tr["ari_retention"]),
+        "one held-out category",
+        delta_color="off",
+        delta_arrow="off",
         help="Held-out ARI ÷ mean source ARI, same frozen pipeline, no target labels.",
     )
 
@@ -51,8 +78,9 @@ steps[0].markdown(
     "each test patch by its distance to the nearest one. Max patch distance = image score."
 )
 steps[1].markdown(
-    "**2 · Choose a threshold**  \nThe full PR/ROC curve is swept and the threshold set at a "
-    "5% false-positive budget on good parts, the number a QC line runs on."
+    "**2 · Choose a threshold**  \nThe PR/ROC curve is swept for a 5% false-positive budget "
+    "on good parts. The deployable threshold is set from defect-free images only; a "
+    "test-label threshold is shown for benchmark comparison."
 )
 steps[2].markdown(
     "**3 · Group by root cause**  \nFor each caught defect, the most anomalous patches minus "
@@ -65,15 +93,16 @@ steps[3].markdown(
 
 st.divider()
 st.subheader("Honest caveats")
-cal = det["overall_calibrated_operating_point"]
 st.markdown(
-    f"- The {pct(op['recall'])} recall uses a threshold picked on the labelled test curve. "
-    f"Setting it from defect-free images alone gave {pct(cal['recall'])} recall but "
-    f"{pct(cal['fpr'])} false positives: a real deployment gap.\n"
-    f"- The clustering setting (`{clu.get('primary_setting', {}).get('embedding', '?')}`, true "
-    "number of subtypes) is the best of an ablation scored against test labels. The transfer "
-    "test is the label-clean check: it selected the same embedding using source labels only.\n"
-    "- One held-out category shows feasibility, not a guarantee."
+    CAVEATS.format(
+        cal_recall=pct(cal["recall"]),
+        cal_fpr=pct(cal["fpr"]),
+        budget=f"{det['fpr_budget']:.0%}",
+        pr_recall=pct(op["recall"]),
+        pr_fpr=pct(op["fpr"]),
+        embedding=clu.get("primary_setting", {}).get("embedding", "?"),
+        n_emb=n_embeddings(clu) or "several",
+    )
 )
 st.caption(
     f"Data generated {data['generated']} · method `{data['method']}` · "
